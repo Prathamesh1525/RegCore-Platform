@@ -1,0 +1,41 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model Trade {
+  id             String      @id
+  traderId       String
+  counterparty   String
+  assetClass     String
+  notionalAmount Float
+  currency       String
+  status         String      @default("Validated")
+  tradeDate      DateTime    @default(now())
+  AuditLog       AuditLog[]
+}
+
+model RegulatoryRule {
+  id           String   @id
+  name         String
+  framework    String
+  jurisdiction String
+  formula      String
+  riskWeight   Float
+  status       String   @default("Active")
+  createdAt    DateTime @default(now())
+}
+
+model AuditLog {
+  id          String   @id @default(uuid())
+  tradeId     String
+  trade       Trade    @relation(fields: [tradeId], references: [id])
+  action      String
+  performedBy String
+  timestamp   DateTime @default(now())
+}
