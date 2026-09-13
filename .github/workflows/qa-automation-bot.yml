@@ -19,19 +19,18 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
-          cache: 'npm'
 
-      - name: Install Dependencies
+      - name: Install Frontend Dependencies
+        working-directory: ./frontend
         run: |
-          cd frontend
-          npm ci
+          npm install
           npx playwright install --with-deps chromium
 
       - name: Execute E2E QA Test Cases
+        working-directory: ./frontend
         env:
           TEST_TARGET_URL: 'https://reg-core-platform.vercel.app'
         run: |
-          cd frontend
           npx playwright test
 
       - name: Upload Test Artifacts on Failure
