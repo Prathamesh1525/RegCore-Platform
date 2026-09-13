@@ -5,6 +5,8 @@ import { ShieldCheck, Play, RefreshCw, Cpu, Database, Sliders, Table, FileText, 
 import Link from 'next/link';
 import FxTicker from '../components/FxTicker';
 
+const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL || 'https://regcore-platform.onrender.com';
+
 export default function RulesStudioPage() {
   const [rules, setRules] = useState<any[]>([]);
   const [executionResults, setExecutionResults] = useState<any>(null);
@@ -21,9 +23,9 @@ export default function RulesStudioPage() {
   const fetchRules = async () => {
     setLoading(true);
     try {
-      const res = await fetch('http://localhost:5001/api/v1/rules');
+      const res = await fetch(`${API_BASE}/api/v1/rules`);
       const json = await res.json();
-      if (json.success) setRules(json.data);
+      if (json.success) setRules(json.data || []);
     } catch (err) {
       console.error('Error fetching rules:', err);
     } finally {
@@ -38,10 +40,10 @@ export default function RulesStudioPage() {
   const handleExecute = async () => {
     setExecuting(true);
     try {
-      const res = await fetch('http://localhost:5001/api/v1/rules/execute', {
+      const res = await fetch(`${API_BASE}/api/v1/rules/evaluate`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ exposureAmount: 5000000, currency: selectedCurrency }),
+        body: JSON.stringify({ notionalAmount: 5000000, currency: selectedCurrency, assetClass: 'FX' }),
       });
       const json = await res.json();
       if (json.success) setExecutionResults(json);
@@ -55,10 +57,10 @@ export default function RulesStudioPage() {
   const handleCreateRule = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      const res = await fetch('http://localhost:5001/api/v1/rules', {
+      const res = await fetch(`${API_BASE}/api/v1/rules`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, framework, jurisdiction, formula, riskWeight }),
+        body: JSON.stringify({ name, framework, jurisdiction, formula, riskWeight: parseFloat(riskWeight) }),
       });
       const json = await res.json();
       if (json.success) {
@@ -142,7 +144,7 @@ export default function RulesStudioPage() {
                   </div>
                   <div className="text-right">
                     <div className="text-xs text-slate-500 uppercase">Weight</div>
-                    <div className="text-lg font-bold font-mono text-emerald-400">{rule.riskWeight * 100}%</div>
+                    <div className="text-lg font-bold font-mono text-emerald-400">{(rule.riskWeight * 100).toFixed(0)}%</div>
                   </div>
                 </div>
               ))}
@@ -245,40 +247,38 @@ export default function RulesStudioPage() {
                 className="w-full mt-2 flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-500 text-white py-2 rounded-lg text-xs font-semibold shadow-lg transition disabled:opacity-50"
               >
                 <Play className="w-3.5 h-3.5 fill-current" />
-                {executing ? 'Calculating Live Rates...' : `Evaluate 5M ${selectedCurrency} Exposure`}
+                {executing ? 'Calculating SA-CCR Risk...' : `Evaluate 5M ${selectedCurrency} Exposure`}
               </button>
             </div>
 
-            {executionResults && (
+            {executionResults?.summary && (
               <div className="space-y-4">
                 <div className="p-3 bg-indigo-950/40 border border-indigo-800/50 rounded-lg">
                   <div className="flex justify-between text-[11px] text-indigo-300 font-mono mb-1">
-                    <span>Evaluated Base Input</span>
+                    <span>Evaluated Base Exposure</span>
                     <span className="flex items-center gap-1 text-emerald-400">
-                      <Globe className="w-3 h-3" /> Live ECB Rate
+                      <Globe className="w-3 h-3" /> Live SA-CCR
                     </span>
                   </div>
-                  <div className="text-lg font-bold font-mono text-white">{executionResults.results[0]?.baseExposureInput}</div>
+                  <div className="text-lg font-bold font-mono text-white">5,000,000 {selectedCurrency}</div>
                   <div className="text-[11px] font-mono text-slate-400 mt-1">
-                    Normalized USD Exposure: ${executionResults.results[0]?.normalizedUSDExposure.toLocaleString(undefined, { maximumFractionDigits: 0 })}
+                    Total Portfolio EAD: ${executionResults.summary.totalEADUSD?.toLocaleString()}
                   </div>
                 </div>
 
-                <div className="space-y-2">
-                  {executionResults.results.map((res: any) => (
-                    <div key={res.ruleId} className="p-3 bg-slate-950 border border-slate-800 rounded-lg text-xs space-y-1">
-                      <div className="flex justify-between font-semibold text-slate-200">
-                        <span>{res.ruleName}</span>
-                        <span className="font-mono text-emerald-400">${res.calculatedRWA.toLocaleString(undefined, { maximumFractionDigits: 0 })} RWA</span>
-                      </div>
-                      <div className="flex justify-between text-[11px] text-slate-500">
-                        <span>Weight: {res.appliedWeight * 100}%</span>
-                        <span className={res.status === 'High Risk' ? 'text-rose-400 font-semibold' : 'text-emerald-400 font-semibold'}>
-                          {res.status}
-                        </span>
-                      </div>
-                    </div>
-                  ))}
+                <div className="p-3 bg-slate-950 border border-slate-800 rounded-lg text-xs space-y-2">
+                  <div className="flex justify-between font-semibold text-slate-200">
+                    <span>Calculated Portfolio RWA</span>
+                    <span className="font-mono text-emerald-400">${executionResults.summary.totalRWA?.toLocaleString()}</span>
+                  </div>
+                  <div className="flex justify-between text-[11px] text-slate-400">
+                    <span>Min Capital Req (8%):</span>
+                    <span className="font-mono font-semibold text-indigo-400">${executionResults.summary.totalCapitalRequirementUSD?.toLocaleString()}</span>
+                  </div>
+                  <div className="flex justify-between text-[11px] text-slate-400">
+                    <span>Status:</span>
+                    <span className="font-semibold text-emerald-400">{executionResults.summary.status}</span>
+                  </div>
                 </div>
               </div>
             )}
