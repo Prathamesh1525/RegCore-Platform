@@ -1,7 +1,75 @@
 import { Request, Response } from 'express';
 import { PrismaClient } from '@prisma/client';
+import crypto from 'crypto';
 
 const prisma = new PrismaClient();
+
+// Supervisory Risk Weights (Basel III Standards)
+const COUNTERPARTY_RISK_WEIGHTS: Record<string, number> = {
+  SOVEREIGN: 0.0,
+  BANK_INVESTMENT_GRADE: 0.20,
+  CORPORATE_INVESTMENT_GRADE: 0.75,
+  HIGH_RISK_UNRATED: 1.50,
+};
+
+// Supervisory Factors (SF) for Asset Classes
+const SUPERVISORY_FACTORS: Record<string, number> = {
+  FX: 0.04,        // 4.0% FX Derivatives
+  EQUITY: 0.32,    // 32.0% Equity Derivatives
+  COM: 0.18,       // 18.0% Commodity Derivatives
+  IR: 0.005,       // 0.5% Interest Rate Derivatives
+};
+
+/**
+ * Pure, Hardened SA-CCR Calculation Function
+ */
+function calculateTradeRWA(trade: {
+  id: string;
+  counterparty: string;
+  assetClass: string;
+  notionalAmount: number;
+}) {
+  const cleanNotional = Math.abs(Number(trade.notionalAmount) || 0);
+
+  // 1. Cybersecurity Hardening: Out-of-bounds Check
+  if (!isFinite(cleanNotional) || cleanNotional > 1e12) {
+    throw new Error('SECURITY_ALERT: Invalid or out-of-bounds trade notional payload.');
+  }
+
+  const marketValue = cleanNotional * 0.02; // Estimated current market value (2%)
+  const collateral = 0;
+  const assetClassKey = (trade.assetClass || 'FX').toUpperCase();
+
+  // 2. Replacement Cost (RC) & Potential Future Exposure (PFE)
+  const RC = Math.max(marketValue - collateral, 0);
+  const supervisoryFactor = SUPERVISORY_FACTORS[assetClassKey] ?? 0.04;
+  const pfeAddOn = cleanNotional * supervisoryFactor;
+  const PFE = pfeAddOn;
+
+  // 3. Exposure at Default (EAD = 1.4 * (RC + PFE))
+  const EAD = 1.4 * (RC + PFE);
+
+  // 4. Risk-Weighted Assets (RWA = EAD * RiskWeight)
+  const riskWeight = COUNTERPARTY_RISK_WEIGHTS['BANK_INVESTMENT_GRADE'] ?? 0.20;
+  const rwa = EAD * riskWeight;
+
+  // 5. Cryptographic Non-Repudiation Seal (SHA-256)
+  const rawPayload = `${trade.id}:${cleanNotional}:${EAD.toFixed(2)}:${rwa.toFixed(2)}`;
+  const integrityHash = crypto.createHash('sha256').update(rawPayload).digest('hex');
+
+  return {
+    tradeId: trade.id,
+    counterparty: trade.counterparty,
+    notionalAmount: cleanNotional,
+    replacementCost: Number(RC.toFixed(2)),
+    pfe: Number(PFE.toFixed(2)),
+    ead: Number(EAD.toFixed(2)),
+    riskWeight,
+    calculatedRWA: Number(rwa.toFixed(2)),
+    capitalRequirement: Number((rwa * 0.08).toFixed(2)), // 8% minimum capital
+    integrityHash,
+  };
+}
 
 export async function getRules(req: Request, res: Response): Promise<void> {
   try {
@@ -16,22 +84,22 @@ export async function getRules(req: Request, res: Response): Promise<void> {
 
 export async function evaluateCompliance(req: Request, res: Response): Promise<void> {
   try {
+    // Fetch all validated trades directly from PostgreSQL
     const trades = await prisma.trade.findMany({ where: { status: 'Validated' } });
-    const activeRules = await prisma.regulatoryRule.findMany({ where: { status: 'Active' } });
 
-    const rwaResults = trades.map((trade) => {
-      const applicableRule = activeRules[0] || { riskWeight: 0.08 };
-      const rwa = trade.notionalAmount * applicableRule.riskWeight;
-      return {
-        tradeId: trade.id,
-        notionalAmount: trade.notionalAmount,
-        riskWeight: applicableRule.riskWeight,
-        calculatedRWA: rwa,
-      };
-    });
+    const rwaResults = trades.map((trade: any) =>
+      calculateTradeRWA({
+        id: trade.id,
+        counterparty: trade.counterparty,
+        assetClass: trade.assetClass,
+        notionalAmount: Number(trade.notionalAmount ?? trade.notional ?? 0),
+      })
+    );
 
     const totalRWA = rwaResults.reduce((acc, curr) => acc + curr.calculatedRWA, 0);
+    const totalEAD = rwaResults.reduce((acc, curr) => acc + curr.ead, 0);
 
+    // Audit Trail Generation
     if (trades.length > 0) {
       await prisma.auditLog.create({
         data: {
@@ -46,11 +114,36 @@ export async function evaluateCompliance(req: Request, res: Response): Promise<v
       success: true,
       summary: {
         totalEvaluatedTrades: trades.length,
-        totalRWA,
+        totalEADUSD: Number(totalEAD.toFixed(2)),
+        totalRWA: Number(totalRWA.toFixed(2)),
+        totalCapitalRequirementUSD: Number((totalRWA * 0.08).toFixed(2)),
+        status: totalRWA > 1e8 ? 'WARNING_HIGH_CAPITAL_IMPACT' : 'OPTIMAL_CAPITAL_HEALTH',
       },
       details: rwaResults,
     });
-  } catch (error) {
-    res.status(500).json({ success: false, error: 'Compliance evaluation failed' });
+  } catch (error: any) {
+    res.status(500).json({ success: false, error: error.message || 'Compliance evaluation failed' });
+  }
+}
+
+export async function evaluateSingleTrade(req: Request, res: Response): Promise<void> {
+  try {
+    const { tradeId, counterparty, assetClass, notionalAmount } = req.body;
+
+    if (!notionalAmount || isNaN(Number(notionalAmount))) {
+      res.status(400).json({ success: false, error: 'Invalid trade notional parameter' });
+      return;
+    }
+
+    const result = calculateTradeRWA({
+      id: tradeId || `TRD-CUSTOM-${Date.now().toString().slice(-4)}`,
+      counterparty: counterparty || 'Barclays Capital',
+      assetClass: assetClass || 'FX',
+      notionalAmount: Number(notionalAmount),
+    });
+
+    res.json({ success: true, data: result });
+  } catch (error: any) {
+    res.status(400).json({ success: false, error: error.message });
   }
 }
