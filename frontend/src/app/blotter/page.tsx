@@ -1,16 +1,19 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { ShieldCheck, Database, Sliders, Table, FileText, CheckCircle2, Lock, PlusCircle } from 'lucide-react';
+import { ShieldCheck, Database, Sliders, Table, FileText, CheckCircle2, Lock, PlusCircle, Menu, X } from 'lucide-react';
 import Link from 'next/link';
 import FxTicker from '../components/FxTicker';
 import PersonaSwitcher, { Role } from '../components/PersonaSwitcher';
+
+const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL || 'https://regcore-platform.onrender.com';
 
 export default function BlotterPage() {
   const [trades, setTrades] = useState<any[]>([]);
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [role, setRole] = useState<Role>('Compliance_Officer');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   
   // Modal & Form state
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -37,8 +40,8 @@ export default function BlotterPage() {
     setErrorMsg(null);
     try {
       const [tradesRes, logsRes] = await Promise.all([
-        fetch('http://localhost:5001/api/v1/blotter', { headers: { 'x-user-role': role } }),
-        fetch('http://localhost:5001/api/v1/blotter/audit-logs', { headers: { 'x-user-role': role } }),
+        fetch(`${API_BASE}/api/v1/blotter`, { headers: { 'x-user-role': role } }),
+        fetch(`${API_BASE}/api/v1/blotter/audit-logs`, { headers: { 'x-user-role': role } }),
       ]);
 
       const tradesJson = await tradesRes.json();
@@ -58,7 +61,7 @@ export default function BlotterPage() {
   const handleAuditSignoff = async (tradeId: string) => {
     setErrorMsg(null);
     try {
-      const res = await fetch('http://localhost:5001/api/v1/blotter/audit', {
+      const res = await fetch(`${API_BASE}/api/v1/blotter/audit`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -82,7 +85,7 @@ export default function BlotterPage() {
   const handleBookTrade = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      const res = await fetch('http://localhost:5001/api/v1/blotter', {
+      const res = await fetch(`${API_BASE}/api/v1/blotter`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -102,54 +105,86 @@ export default function BlotterPage() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
+    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col w-full overflow-x-hidden">
       {/* Universal Header */}
-      <header className="h-16 bg-slate-900 border-b border-slate-800 px-6 flex items-center justify-between">
-        <div className="flex items-center space-x-3">
-          <div className="bg-indigo-600 p-2 rounded-xl shadow-lg shadow-indigo-500/30">
-            <ShieldCheck className="w-6 h-6 text-white" />
+      <header className="bg-slate-900 border-b border-slate-800 px-4 sm:px-6 sticky top-0 z-40">
+        <div className="h-16 flex items-center justify-between gap-4 max-w-7xl mx-auto w-full">
+          <div className="flex items-center space-x-3 shrink-0">
+            <div className="bg-indigo-600 p-2 rounded-xl shadow-lg shadow-indigo-500/30">
+              <ShieldCheck className="w-5 h-5 sm:w-6 sm:h-6 text-white" />
+            </div>
+            <div>
+              <h1 className="font-bold text-sm sm:text-lg text-white leading-tight">RegCore Platform</h1>
+              <p className="text-[9px] sm:text-[10px] font-mono text-indigo-400 uppercase tracking-widest hidden sm:block">
+                AxiomSL & Nasdaq CV11 Architecture
+              </p>
+            </div>
           </div>
-          <div>
-            <h1 className="font-bold text-lg text-white">RegCore Platform</h1>
-            <p className="text-[10px] font-mono text-indigo-400 uppercase tracking-widest">
-              AxiomSL & Nasdaq CV11 Architecture
-            </p>
+
+          <div className="hidden xl:flex items-center space-x-4">
+            <FxTicker />
+            <PersonaSwitcher />
           </div>
+
+          {/* Desktop Navigation */}
+          <div className="hidden lg:flex items-center space-x-2 shrink-0">
+            <Link href="/" className="flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-700 transition">
+              <Database className="w-3.5 h-3.5" /> Data Lineage
+            </Link>
+            <Link href="/rules" className="flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-700 transition">
+              <Sliders className="w-3.5 h-3.5" /> Rules Engine
+            </Link>
+            <Link href="/blotter" className="flex items-center gap-1.5 bg-indigo-600 text-white px-3 py-1.5 rounded-lg text-xs font-semibold shadow transition">
+              <Table className="w-3.5 h-3.5" /> Blotter & Audit
+            </Link>
+            <Link href="/reports" className="flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-700 transition">
+              <FileText className="w-3.5 h-3.5" /> XBRL Export
+            </Link>
+          </div>
+
+          {/* Mobile Menu Toggle Button */}
+          <button
+            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+            className="lg:hidden p-2 rounded-lg bg-slate-800 text-slate-300 border border-slate-700 hover:text-white"
+          >
+            {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
+          </button>
         </div>
 
-        <div className="flex items-center space-x-4">
-          <FxTicker />
-          <PersonaSwitcher />
-        </div>
-
-        <div className="flex items-center space-x-3">
-          <Link href="/" className="flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-700 transition">
-            <Database className="w-3.5 h-3.5" /> Data Lineage
-          </Link>
-          <Link href="/rules" className="flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-700 transition">
-            <Sliders className="w-3.5 h-3.5" /> Rules Engine
-          </Link>
-          <Link href="/blotter" className="flex items-center gap-1.5 bg-indigo-600 text-white px-3 py-1.5 rounded-lg text-xs font-semibold shadow transition">
-            <Table className="w-3.5 h-3.5" /> Blotter & Audit
-          </Link>
-          <Link href="/reports" className="flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-700 transition">
-            <FileText className="w-3.5 h-3.5" /> XBRL Export
-          </Link>
-        </div>
+        {/* Mobile Navigation Drawer */}
+        {mobileMenuOpen && (
+          <div className="lg:hidden border-t border-slate-800 py-3 space-y-3">
+            <div className="pb-2 border-b border-slate-800">
+              <PersonaSwitcher />
+            </div>
+            <Link href="/" onClick={() => setMobileMenuOpen(false)} className="flex items-center gap-2.5 px-3 py-2 rounded-lg bg-slate-800 text-slate-300 text-xs font-semibold border border-slate-700">
+              <Database className="w-4 h-4 text-indigo-400" /> Data Lineage
+            </Link>
+            <Link href="/rules" onClick={() => setMobileMenuOpen(false)} className="flex items-center gap-2.5 px-3 py-2 rounded-lg bg-slate-800 text-slate-300 text-xs font-semibold border border-slate-700">
+              <Sliders className="w-4 h-4 text-indigo-400" /> Rules Engine
+            </Link>
+            <Link href="/blotter" onClick={() => setMobileMenuOpen(false)} className="flex items-center gap-2.5 px-3 py-2 rounded-lg bg-indigo-600 text-white text-xs font-semibold">
+              <Table className="w-4 h-4" /> Blotter & Audit
+            </Link>
+            <Link href="/reports" onClick={() => setMobileMenuOpen(false)} className="flex items-center gap-2.5 px-3 py-2 rounded-lg bg-slate-800 text-slate-300 text-xs font-semibold border border-slate-700">
+              <FileText className="w-4 h-4 text-indigo-400" /> XBRL Export
+            </Link>
+          </div>
+        )}
       </header>
 
       {/* Permission Security Banner */}
       {errorMsg && (
-        <div className="bg-rose-950/90 border-b border-rose-800 px-6 py-2.5 flex items-center gap-2 text-xs text-rose-200 font-mono">
-          <Lock className="w-4 h-4 text-rose-400" />
+        <div className="bg-rose-950/90 border-b border-rose-800 px-4 sm:px-6 py-2.5 flex items-center gap-2 text-xs text-rose-200 font-mono">
+          <Lock className="w-4 h-4 text-rose-400 shrink-0" />
           <span>{errorMsg}</span>
         </div>
       )}
 
-      <main className="flex-1 p-8 grid grid-cols-1 lg:grid-cols-3 gap-8 max-w-7xl mx-auto w-full">
+      <main className="flex-1 p-4 sm:p-8 grid grid-cols-1 lg:grid-cols-3 gap-6 sm:gap-8 max-w-7xl mx-auto w-full">
         {/* Trade Ledger Panel */}
-        <div className="lg:col-span-2 bg-slate-900 border border-slate-800 rounded-xl p-6">
-          <div className="flex justify-between items-center mb-6">
+        <div className="lg:col-span-2 bg-slate-900 border border-slate-800 rounded-xl p-4 sm:p-6 overflow-hidden">
+          <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4 mb-6">
             <div>
               <h2 className="text-base font-semibold text-white">Financial Trade Blotter</h2>
               <p className="text-xs text-slate-400">Live Trade Positions with Central Bank Valuation</p>
@@ -167,8 +202,8 @@ export default function BlotterPage() {
             </div>
           </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
+          <div className="overflow-x-auto w-full">
+            <table className="w-full text-left text-xs min-w-[550px]">
               <thead>
                 <tr className="border-b border-slate-800 text-slate-400 font-mono">
                   <th className="pb-3">TRADE ID</th>
@@ -223,7 +258,7 @@ export default function BlotterPage() {
         </div>
 
         {/* Compliance Audit Trail Panel */}
-        <div className="bg-slate-900 border border-slate-800 rounded-xl p-6">
+        <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 sm:p-6">
           <h2 className="text-base font-semibold text-white mb-4">Compliance Audit Trail</h2>
           <div className="space-y-3">
             {Array.isArray(auditLogs) && auditLogs.map((log) => (
@@ -244,7 +279,7 @@ export default function BlotterPage() {
 
       {/* Book New Trade Modal */}
       {isModalOpen && (
-        <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center z-50">
+        <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 z-50">
           <div className="bg-slate-900 border border-slate-800 rounded-xl p-6 w-full max-w-md space-y-4 shadow-2xl">
             <h3 className="text-sm font-bold text-white uppercase tracking-wider">Book New Institutional Position</h3>
             <form onSubmit={handleBookTrade} className="space-y-3 text-xs">
