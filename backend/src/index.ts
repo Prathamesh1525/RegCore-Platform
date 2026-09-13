@@ -13,35 +13,64 @@ import { fetchECBLiveRates } from './services/liveDataIngestion.js';
 import { rbacContext } from './middleware/authMiddleware.js';
 
 const app = express();
-const PORT = 5001;
+const PORT = process.env.PORT || 5001;
 
-// 1. Cybersecurity Hardening: Helmet HTTP Security Headers
+// 1. Cybersecurity Hardening: Helmet Security Headers
 app.use(helmet());
 
-// 2. Cybersecurity Hardening: API Rate Limiter
+// 2. Production CORS Setup (Allows Vercel Frontend + Localhost)
+const allowedOrigins = [
+  'https://reg-core-platform.vercel.app',
+  'http://localhost:3000',
+  process.env.FRONTEND_URL,
+].filter(Boolean) as string[];
+
+const corsOptions: cors.CorsOptions = {
+  origin: (origin, callback) => {
+    if (!origin || allowedOrigins.includes(origin) || origin.endsWith('.vercel.app')) {
+      callback(null, true);
+    } else {
+      callback(new Error('Blocked by CORS strategy'));
+    }
+  },
+  credentials: true,
+};
+
+app.use(cors(corsOptions));
+app.use(express.json());
+
+// 3. Rate Limiter
 const apiLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 300, // Limit each IP to 300 requests per windowMs
+  windowMs: 15 * 60 * 1000,
+  max: 300,
   standardHeaders: true,
   legacyHeaders: false,
-  message: { success: false, error: 'Too many requests from this IP. Rate limit enforced.' },
+  message: { success: false, error: 'Too many requests from this IP.' },
 });
 
-app.use(cors({ origin: 'http://localhost:3000' }));
-app.use(express.json());
 app.use(apiLimiter);
 app.use(rbacContext);
 
 const httpServer = createServer(app);
 const io = new Server(httpServer, {
-  cors: { origin: 'http://localhost:3000', methods: ['GET', 'POST'] },
+  cors: corsOptions,
 });
 
-// REST Endpoints
+// REST Endpoints (Mounted on both /api and /api/v1 for seamless compatibility)
 app.use('/api/v1/lineage', lineageRoutes);
 app.use('/api/v1/rules', rulesRoutes);
 app.use('/api/v1/blotter', blotterRoutes);
 app.use('/api/v1/reports', reportRoutes);
+
+app.use('/api/lineage', lineageRoutes);
+app.use('/api/rules', rulesRoutes);
+app.use('/api/blotter', blotterRoutes);
+app.use('/api/reports', reportRoutes);
+
+app.use('/lineage', lineageRoutes);
+app.use('/rules', rulesRoutes);
+app.use('/blotter', blotterRoutes);
+app.use('/reports', reportRoutes);
 
 app.get('/health', (req, res) => {
   res.json({ status: 'OK', service: 'Hardened RegTech Gateway', security: 'Helmet + RateLimiting Active' });
@@ -50,7 +79,6 @@ app.get('/health', (req, res) => {
 // WebSocket Real-Time Stream
 io.on('connection', (socket) => {
   fetchECBLiveRates().then((fx) => socket.emit('liveFxStream', { base: 'USD', rates: fx }));
-
   socket.on('disconnect', () => {});
 });
 
@@ -76,5 +104,5 @@ setInterval(() => {
 }, 15000);
 
 httpServer.listen(PORT, () => {
-  console.log(`⚡ [RegTech Hardened Engine] Running on http://localhost:5001`);
+  console.log(`⚡ [RegTech Hardened Engine] Running on port ${PORT}`);
 });
