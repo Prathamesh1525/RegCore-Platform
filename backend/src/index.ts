@@ -56,7 +56,10 @@ const io = new Server(httpServer, {
   cors: corsOptions,
 });
 
-// REST Endpoints (Mounted on both /api and /api/v1 for seamless compatibility)
+// Attach Socket.io instance to Express App context for controllers
+app.set('io', io);
+
+// REST Endpoints (Mounted on /api/v1, /api, and root routes)
 app.use('/api/v1/lineage', lineageRoutes);
 app.use('/api/v1/rules', rulesRoutes);
 app.use('/api/v1/blotter', blotterRoutes);
