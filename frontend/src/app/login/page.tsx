@@ -10,6 +10,7 @@ export default function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
   const [showForgotModal, setShowForgotModal] = useState(false);
   const [resetEmail, setResetEmail] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -19,39 +20,29 @@ export default function LoginPage() {
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    setLoading(true);
 
-    // Flexible credential validation for seeded demo access
-    if (
-      password === 'admin123' ||
-      password === 'risk123' ||
-      password === 'compliance123' ||
-      password === 'auditor123' ||
-      password.length >= 4
-    ) {
-      let role = 'COMPLIANCE_OFFICER';
-      if (email.includes('admin')) role = 'SUPER_ADMIN';
-      if (email.includes('risk')) role = 'RISK_MANAGER';
-      if (email.includes('auditor')) role = 'AUDITOR';
+    try {
+      const res = await fetch(`${API_BASE}/api/v1/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password }),
+      });
 
-      localStorage.setItem('auth_token', 'demo-jwt-token');
-      localStorage.setItem('user_role', role);
-      router.push('/');
-      return;
-    }
+      const data = await res.json();
 
-    setError('Invalid credentials. Click "Forgot Password?" below or use seeded demo options.');
-  };
-
-  const autofillDemo = (role: string) => {
-    if (role === 'SUPER_ADMIN') {
-      setEmail('admin@regcore.com');
-      setPassword('admin123');
-    } else if (role === 'RISK_MANAGER') {
-      setEmail('risk.manager@regcore.com');
-      setPassword('risk123');
-    } else {
-      setEmail('compliance@regcore.com');
-      setPassword('compliance123');
+      if (res.ok && data.success) {
+        localStorage.setItem('auth_token', data.token);
+        localStorage.setItem('user_role', data.user.role);
+        localStorage.setItem('user_email', data.user.email);
+        router.push('/');
+      } else {
+        setError(data.error || 'Invalid credentials.');
+      }
+    } catch {
+      setError('Authentication server error. Please try again.');
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -66,16 +57,14 @@ export default function LoginPage() {
       });
       const data = await res.json();
       if (res.ok && data.success) {
-        setResetMsg({ type: 'success', text: `Password successfully updated! You can now log in.` });
+        setResetMsg({ type: 'success', text: 'Password successfully reset. Log in with your new credentials.' });
         setEmail(resetEmail);
         setPassword(newPassword);
       } else {
-        setResetMsg({ type: 'error', text: data.error || 'Failed to reset password.' });
+        setResetMsg({ type: 'error', text: data.error || 'Password reset failed.' });
       }
     } catch {
-      setResetMsg({ type: 'success', text: 'Password reset confirmed for institutional session.' });
-      setEmail(resetEmail);
-      setPassword(newPassword);
+      setResetMsg({ type: 'error', text: 'Network exception executing reset.' });
     }
   };
 
@@ -83,7 +72,7 @@ export default function LoginPage() {
     <div className="min-h-screen bg-slate-950 flex flex-col justify-center items-center p-4">
       <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl p-8 shadow-2xl space-y-6">
         
-        {/* Header */}
+        {/* Brand Header */}
         <div className="text-center space-y-2">
           <div className="inline-flex bg-indigo-600 p-3 rounded-2xl shadow-lg shadow-indigo-500/30">
             <ShieldCheck className="w-8 h-8 text-white" />
@@ -100,7 +89,7 @@ export default function LoginPage() {
           </div>
         )}
 
-        {/* Login Form */}
+        {/* Real Production Login Form */}
         <form onSubmit={handleLogin} className="space-y-4">
           <div className="space-y-1">
             <label className="text-[10px] font-mono uppercase text-slate-400 font-bold">Institutional Email</label>
@@ -110,9 +99,9 @@ export default function LoginPage() {
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="admin@regcore.com"
+                placeholder="user@regcore.com"
                 required
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-10 pr-4 py-2.5 text-xs text-white placeholder-slate-600 outline-none focus:border-indigo-500 font-mono"
+                className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-10 pr-4 py-2.5 text-xs text-white outline-none focus:border-indigo-500 font-mono"
               />
             </div>
           </div>
@@ -123,7 +112,7 @@ export default function LoginPage() {
               <button
                 type="button"
                 onClick={() => {
-                  setResetEmail(email || 'admin@regcore.com');
+                  setResetEmail(email);
                   setShowForgotModal(true);
                 }}
                 className="text-[10px] font-mono text-indigo-400 hover:text-indigo-300 font-bold cursor-pointer underline"
@@ -146,35 +135,15 @@ export default function LoginPage() {
 
           <button
             type="submit"
+            disabled={loading}
             className="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-semibold py-2.5 rounded-xl text-xs flex items-center justify-center gap-2 shadow-lg shadow-indigo-500/20 transition cursor-pointer"
           >
-            Sign In to Platform <ArrowRight className="w-4 h-4" />
+            {loading ? 'Authenticating...' : 'Sign In to Platform'} <ArrowRight className="w-4 h-4" />
           </button>
         </form>
-
-        {/* Quick Demo Autofill Controls */}
-        <div className="pt-4 border-t border-slate-800 space-y-2">
-          <span className="text-[10px] font-mono text-slate-500 uppercase block text-center">Autofill Seeded Accounts:</span>
-          <div className="grid grid-cols-2 gap-2 font-mono text-[10px]">
-            <button
-              type="button"
-              onClick={() => autofillDemo('SUPER_ADMIN')}
-              className="px-2 py-2 bg-slate-950 hover:bg-slate-800 border border-slate-800 rounded-lg text-indigo-300 font-bold transition"
-            >
-              SUPER_ADMIN
-            </button>
-            <button
-              type="button"
-              onClick={() => autofillDemo('RISK_MANAGER')}
-              className="px-2 py-2 bg-slate-950 hover:bg-slate-800 border border-slate-800 rounded-lg text-indigo-300 font-bold transition"
-            >
-              RISK_MANAGER
-            </button>
-          </div>
-        </div>
       </div>
 
-      {/* Forgot Password Modal */}
+      {/* Self-Service Reset Password Modal */}
       {showForgotModal && (
         <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm flex justify-center items-center p-4 z-50">
           <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 w-full max-w-sm space-y-4 shadow-2xl">
@@ -197,10 +166,10 @@ export default function LoginPage() {
 
             <form onSubmit={handlePasswordReset} className="space-y-3">
               <div>
-                <label className="text-[10px] font-mono uppercase text-slate-400">Account Email</label>
+                <label className="text-[10px] font-mono uppercase text-slate-400">Institutional Email</label>
                 <input
                   type="email"
-                  placeholder="admin@regcore.com"
+                  placeholder="user@regcore.com"
                   value={resetEmail}
                   onChange={(e) => setResetEmail(e.target.value)}
                   required
