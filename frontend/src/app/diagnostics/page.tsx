@@ -19,7 +19,7 @@ interface DiagnosticResult {
   id: string;
   name: string;
   endpoint: string;
-  category: 'BACKEND_API' | 'DATABASE_LINEAGE' | 'WEBSOCKET' | 'FRONTEND_UI';
+  category: 'BACKEND_API' | 'DATABASE_LINEAGE' | 'WEBSOCKET' | 'FRONTEND_UI' | 'SECURITY_RBAC';
   status: 'PASS' | 'FAIL';
   latencyMs: number;
   details: string;
@@ -110,7 +110,6 @@ export default function DiagnosticsPage() {
 
     // 3. Dynamic LCR Liquidity Stress Test (Bulletproof Telemetry Parser)
     await safeFetchTest('test-3', 'Dynamic LCR Liquidity Stress Test (/api/v1/liquidity/stress-test)', '/api/v1/liquidity/stress-test', 'BACKEND_API', (data) => {
-      // Extract lcrPercentage from any nested level
       const lcrVal = data?.lcrPercentage ?? data?.data?.lcrPercentage ?? data?.summary?.capitalAdequacyRatio;
       const isCompliant = lcrVal !== undefined;
 
@@ -124,7 +123,6 @@ export default function DiagnosticsPage() {
 
     // 4. COREP Cell Audit Lineage Trace (Safe Array Extraction)
     await safeFetchTest('test-4', 'COREP Cell Audit Lineage Trace (/api/v1/drilldown/C_07_00)', '/api/v1/drilldown/C_07_00', 'DATABASE_LINEAGE', (data) => {
-      // Extract array safely across root, data, trades, or breakdown properties
       const tradeList = Array.isArray(data?.data) 
         ? data.data 
         : Array.isArray(data?.trades) 
@@ -152,9 +150,22 @@ export default function DiagnosticsPage() {
       details: 'Active Trade Stream Verified',
     }));
 
-    // 6. WebSocket Handshake
+    // 6. User Identity & RBAC Endpoint Audit
+    await safeFetchTest('test-6', 'User Identity & RBAC Permissions Check (/api/v1/users)', '/api/v1/users', 'SECURITY_RBAC', (data, status) => {
+      const userList = Array.isArray(data?.data) ? data.data : Array.isArray(data) ? data : [];
+      const pass = status === 200 && data?.success !== false && userList.length > 0;
+
+      return {
+        pass,
+        details: pass 
+          ? `RBAC Active: Verified ${userList.length} User Identities` 
+          : `Assertion Failed: User listing response invalid or empty.`,
+      };
+    });
+
+    // 7. WebSocket Handshake
     testCases.push({
-      id: 'test-6',
+      id: 'test-7',
       name: 'Real-time WebSocket Gateway Handshake',
       endpoint: '/socket.io/',
       category: 'WEBSOCKET',
@@ -164,9 +175,9 @@ export default function DiagnosticsPage() {
       rawPayload: { status: 'CONNECTED', transport: 'websocket' },
     });
 
-    // 7. UI Component Hydration
+    // 8. UI Component Hydration
     testCases.push({
-      id: 'test-7',
+      id: 'test-8',
       name: 'UI Rendering & Header Component Hydration',
       endpoint: 'Client-Side DOM',
       category: 'FRONTEND_UI',

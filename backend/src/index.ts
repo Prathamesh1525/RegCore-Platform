@@ -17,6 +17,7 @@ import { CRUDBotEngine } from './services/crudBotService.js';
 import { fetchECBLiveRates } from './services/liveDataIngestion.js';
 import { rbacContext } from './middleware/authMiddleware.js';
 import { QAAutonomousBot } from './services/qaAutonomousBot.js';
+import userRoutes from './routes/userRoutes.js';
 
 
 const app = express();
@@ -53,6 +54,8 @@ const corsOptions: cors.CorsOptions = {
 
 app.use(cors(corsOptions));
 app.use(express.json());
+app.use('/api/v1/users', userRoutes);
+app.use('/api/users', userRoutes);
 
 // 3. Rate Limiter
 const apiLimiter = rateLimit({
