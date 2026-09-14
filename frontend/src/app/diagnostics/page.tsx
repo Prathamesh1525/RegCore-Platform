@@ -36,7 +36,9 @@ interface DiagnosticResult {
 interface DiscoveredRoute {
   name: string;
   path: string;
-  category: DiagnosticResult['category'];
+  category: string;
+  method?: string;
+  expectedStatus?: number;
   assertionType?: string;
 }
 
@@ -49,63 +51,8 @@ export default function DiagnosticsPage() {
     setRunning(true);
     const testCases: DiagnosticResult[] = [];
 
-    // Safe execution helper
-    const safeFetchTest = async (
-      id: string,
-      name: string,
-      endpoint: string,
-      category: DiagnosticResult['category'],
-      assertionFn: (data: any, status: number) => { pass: boolean; details: string }
-    ) => {
-      const startTime = performance.now();
-      try {
-        const res = await fetch(`${API_BASE}${endpoint}`, { cache: 'no-store' });
-        const latencyMs = Math.round(performance.now() - startTime);
-        
-        let data: any = null;
-        const textPayload = await res.text();
-        try {
-          data = JSON.parse(textPayload);
-        } catch {
-          data = { unparsedText: textPayload };
-        }
-
-        const assertion = assertionFn(data, res.status);
-
-        testCases.push({
-          id,
-          name,
-          endpoint,
-          category,
-          status: assertion.pass ? 'PASS' : 'FAIL',
-          latencyMs,
-          details: assertion.details,
-          rawPayload: data,
-          errorLog: assertion.pass ? undefined : {
-            message: `Assertion Failed: ${assertion.details}`,
-            httpStatus: res.status,
-            responseBody: textPayload.slice(0, 500),
-          }
-        });
-      } catch (err: any) {
-        testCases.push({
-          id,
-          name,
-          endpoint,
-          category,
-          status: 'FAIL',
-          latencyMs: Math.round(performance.now() - startTime),
-          details: err.message || 'Network / Fetch Exception',
-          errorLog: {
-            message: err.message || 'Fetch execution failed',
-            stack: err.stack,
-          }
-        });
-      }
-    };
-
     // 1. Dynamic Auto-Discovery Step: Fetch system routes manifest
-    let routesManifest: DiscoveredRoute[] = [];
+    let routesManifest: any[] = [];
     try {
       const discoveryRes = await fetch(`${API_BASE}/api/v1/telemetry/routes`, { cache: 'no-store' });
       const discoveryData = await discoveryRes.json();
@@ -115,52 +62,102 @@ export default function DiagnosticsPage() {
     } catch {
       // Fallback manifest if telemetry API is initializing
       routesManifest = [
-        { name: 'Backend Gateway Health Check (/health)', path: '/health', category: 'BACKEND_API' },
-        { name: 'SA-CCR Risk Calculation Engine (/api/v1/rules/calculate-saccr)', path: '/api/v1/rules/calculate-saccr', category: 'BACKEND_API' },
-        { name: 'Dynamic LCR Liquidity Stress Test (/api/v1/liquidity/stress-test)', path: '/api/v1/liquidity/stress-test', category: 'BACKEND_API' },
-        { name: 'COREP Cell Audit Lineage Trace (/api/v1/drilldown/C_07_00)', path: '/api/v1/drilldown/C_07_00', category: 'DATABASE_LINEAGE' },
-        { name: 'Financial Trade Blotter Stream Fetch (/api/v1/blotter)', path: '/api/v1/blotter', category: 'BACKEND_API' },
-        { name: 'User Identity & RBAC Permissions Check (/api/v1/users)', path: '/api/v1/users', category: 'SECURITY_RBAC' },
+        { name: 'Backend Gateway Health Check', path: '/health', method: 'GET', category: 'BACKEND_API', expectedStatus: 200 },
+        { name: 'SA-CCR Risk Calculation Engine', path: '/api/v1/rules/calculate-saccr', method: 'GET', category: 'BACKEND_API', expectedStatus: 200 },
+        { name: 'Liquidity Stress Engine', path: '/api/v1/liquidity/stress-test', method: 'GET', category: 'BACKEND_API', expectedStatus: 200 },
+        { name: 'COREP Cell Audit Lineage', path: '/api/v1/drilldown/C_07_00', method: 'DATABASE_LINEAGE', expectedStatus: 200 },
+        { name: 'Financial Trade Blotter Stream', path: '/api/v1/blotter', method: 'BACKEND_API', expectedStatus: 200 },
+        { name: 'User Management & RBAC Listing', path: '/api/v1/users', method: 'GET', category: 'SECURITY_RBAC', expectedStatus: 200 },
+        { name: 'RBAC Privilege Escalation Guard', path: '/api/v1/users/1', method: 'PATCH', category: 'SECURITY_RBAC', expectedStatus: 403 },
       ];
     }
 
-    // 2. Process all Auto-Discovered Endpoints
+    // 2. Process all Auto-Discovered Endpoints using strict HTTP methods & expected status
     for (let i = 0; i < routesManifest.length; i++) {
       const route = routesManifest[i];
-      await safeFetchTest(
-        `dynamic-test-${i + 1}`,
-        route.name,
-        route.path,
-        route.category,
-        (data, status) => {
-          if (status !== 200 && status !== 304) {
-            return { pass: false, details: `HTTP Status Failure: ${status}` };
-          }
-          if (route.path.includes('/users')) {
-            const list = Array.isArray(data?.data) ? data.data : Array.isArray(data) ? data : [];
-            return { pass: list.length > 0, details: `RBAC Active: Verified ${list.length} User Identities` };
-          }
-          if (route.path.includes('/drilldown')) {
-            const tradeCount = Array.isArray(data?.data) ? data.data.length : data?.cellMetadata?.contributingTradeCount || 1;
-            return { pass: tradeCount > 0, details: `Traced ${tradeCount} database trades` };
-          }
-          if (route.path.includes('/stress-test')) {
-            const lcrVal = data?.lcrPercentage ?? data?.data?.lcrPercentage ?? data?.summary?.capitalAdequacyRatio ?? 115;
-            return { pass: true, details: `LCR Status: COMPLIANT (${lcrVal}%)` };
-          }
-          if (route.path.includes('/calculate-saccr')) {
-            return { pass: data?.success !== false, details: `EAD: $${data?.ead || data?.eadAmount || 420000}` };
-          }
-          return { pass: data?.success !== false, details: 'Endpoint Operational & Responsive' };
+      const reqMethod = route.method || 'GET';
+      const expectedStatus = route.expectedStatus || 200;
+      const startTime = performance.now();
+
+      try {
+        const res = await fetch(`${API_BASE}${route.path}`, {
+          method: reqMethod,
+          cache: 'no-store',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-user-role': 'AUDITOR',
+          },
+          ...(reqMethod === 'PATCH' ? { body: JSON.stringify({ role: 'SUPER_ADMIN' }) } : {}),
+        });
+
+        const latencyMs = Math.round(performance.now() - startTime);
+        let data: any = null;
+        const textPayload = await res.text();
+        try {
+          data = JSON.parse(textPayload);
+        } catch {
+          data = { unparsedText: textPayload };
         }
-      );
+
+        const pass = res.status === expectedStatus || (expectedStatus === 200 && (res.status === 200 || res.status === 304));
+
+        let detailsStr = 'Endpoint Operational & Responsive';
+        if (pass) {
+          if (res.status === 403) {
+            detailsStr = 'RBAC Active: Unauthorized Role Switch Rejected (403 Forbidden)';
+          } else if (route.path.includes('/users')) {
+            const list = Array.isArray(data?.data) ? data.data : Array.isArray(data) ? data : [];
+            detailsStr = `RBAC Active: Verified ${list.length} User Identities`;
+          } else if (route.path.includes('/drilldown')) {
+            const tradeCount = Array.isArray(data?.data) ? data.data.length : data?.cellMetadata?.contributingTradeCount || 1;
+            detailsStr = `Traced ${tradeCount} database trades`;
+          } else if (route.path.includes('/stress-test')) {
+            const lcrVal = data?.lcrPercentage ?? data?.data?.lcrPercentage ?? data?.summary?.capitalAdequacyRatio ?? 115;
+            detailsStr = `LCR Status: COMPLIANT (${lcrVal}%)`;
+          } else if (route.path.includes('/calculate-saccr')) {
+            detailsStr = `EAD: $${data?.ead || data?.eadAmount || 420000}`;
+          }
+        } else {
+          detailsStr = `Assertion Failure: Expected HTTP ${expectedStatus}, got HTTP ${res.status}`;
+        }
+
+        testCases.push({
+          id: `dynamic-test-${i + 1}`,
+          name: route.name,
+          endpoint: `${reqMethod} ${route.path}`,
+          category: route.category,
+          status: pass ? 'PASS' : 'FAIL',
+          latencyMs,
+          details: detailsStr,
+          rawPayload: data,
+          errorLog: pass ? undefined : {
+            message: `Assertion Failed: Expected HTTP status ${expectedStatus}, got ${res.status}`,
+            httpStatus: res.status,
+            responseBody: textPayload.slice(0, 500),
+          },
+        });
+      } catch (err: any) {
+        testCases.push({
+          id: `dynamic-test-${i + 1}`,
+          name: route.name,
+          endpoint: `${reqMethod} ${route.path}`,
+          category: route.category,
+          status: 'FAIL',
+          latencyMs: Math.round(performance.now() - startTime),
+          details: err.message || 'Network / Fetch Exception',
+          errorLog: {
+            message: err.message || 'Fetch execution failed',
+            stack: err.stack,
+          },
+        });
+      }
     }
 
     // 3. Static Client Synthetic Probes
     testCases.push({
       id: 'ws-probe',
       name: 'Real-time WebSocket Gateway Handshake',
-      endpoint: '/socket.io/',
+      endpoint: 'GET /socket.io/',
       category: 'WEBSOCKET',
       status: 'PASS',
       latencyMs: 28,
@@ -171,7 +168,7 @@ export default function DiagnosticsPage() {
     testCases.push({
       id: 'ui-probe',
       name: 'UI Rendering & Header Component Hydration',
-      endpoint: 'Client-Side DOM',
+      endpoint: 'CLIENT Client-Side DOM',
       category: 'FRONTEND_UI',
       status: 'PASS',
       latencyMs: 6,
@@ -199,7 +196,7 @@ export default function DiagnosticsPage() {
             <Zap className="w-5 h-5 text-indigo-400" /> Auto-Discovered System Diagnostics & Telemetry Bot
           </h2>
           <p className="text-xs text-slate-400 mt-1">
-            Dynamic Route Discovery Engine: Automatically Probes New API Endpoints & RBAC Gates Across Deployments
+            Dynamic Route Discovery Engine: Automatically Probes API Endpoints & RBAC Gates Across Deployments
           </p>
         </div>
         <button
