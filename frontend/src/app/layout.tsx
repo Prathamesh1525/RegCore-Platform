@@ -15,9 +15,14 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "RegCore Platform",
-  description: "Enterprise Regulatory Engine & Data Lineage System",
+  title: "RegCore | Institutional Regulatory Platform",
+  description: "Hardened AxiomSL Architecture, Basel III Risk Engine, and Dynamic COREP Reporting",
   viewport: "width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no",
+  icons: {
+    icon: "/icon.svg",
+    shortcut: "/icon.svg",
+    apple: "/icon.svg",
+  },
 };
 
 export const dynamic = 'force-dynamic';
