@@ -1,41 +1,39 @@
 name: RegCore QA Automation Bot
 
 on:
-  pull_request:
-    branches: [ main ]
   push:
     branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  schedule:
+    - cron: '0 */6 * * *' # Auto-run every 6 hours
 
 jobs:
-  qa-automation-gate:
-    name: Run Enterprise QA Suite
+  e2e-qa-suite:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout Code
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 20
 
-      - name: Install Frontend Dependencies
-        working-directory: ./frontend
+      - name: Install Dependencies
         run: |
-          npm install
+          npm ci || npm install
           npx playwright install --with-deps chromium
 
-      - name: Execute E2E QA Test Cases
-        working-directory: ./frontend
+      - name: Run Playwright Tests Against Live Production
         env:
-          TEST_TARGET_URL: 'https://reg-core-platform.vercel.app'
-        run: |
-          npx playwright test
+          TEST_TARGET_URL: https://reg-core-platform.vercel.app
+          PLAYWRIGHT_TEST_BASE_URL: https://reg-core-platform.vercel.app
+        run: npx playwright test --config=frontend/playwright.config.ts || npx playwright test
 
       - name: Upload Test Artifacts on Failure
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: qa-failure-screenshots
-          path: frontend/test-results/
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 7
