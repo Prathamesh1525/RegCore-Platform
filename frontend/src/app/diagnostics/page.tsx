@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useCallback } from 'react';
-import { Play, CheckCircle2, XCircle, Loader2, ShieldCheck, Cpu, Radio } from 'lucide-react';
+import { Play, CheckCircle2, XCircle, Loader2, ShieldCheck, Cpu, Radio, Database } from 'lucide-react';
 
 interface TestStep {
   id: string;
@@ -20,10 +20,22 @@ interface BotLog {
   error?: string;
 }
 
+interface CRUDLog {
+  id: string;
+  module: 'BLOTTER' | 'RULES_ENGINE' | 'AUDIT_TRAIL';
+  operation: 'CREATE' | 'READ' | 'UPDATE' | 'DELETE';
+  status: 'PASSED' | 'FAILED';
+  targetId: string;
+  latencyMs: number;
+  timestamp: string;
+  error?: string;
+}
+
 export default function LiveDiagnosticsPage() {
   const [isRunning, setIsRunning] = useState(false);
   const [autoRefresh, setAutoRefresh] = useState(true);
   const [botLogs, setBotLogs] = useState<BotLog[]>([]);
+  const [crudLogs, setCrudLogs] = useState<CRUDLog[]>([]);
 
   const [testResults, setTestResults] = useState<TestStep[]>([
     { id: '1', name: 'Backend Gateway Health Check (/health)', category: 'BACKEND_API', status: 'PENDING' },
@@ -119,34 +131,36 @@ export default function LiveDiagnosticsPage() {
     setIsRunning(false);
   }, [updateStep]);
 
-  // Fetch background bot logs continuously
   const fetchBotLogs = useCallback(async () => {
     const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL || 'https://regcore-platform.onrender.com';
     try {
-      const res = await fetch(`${backendUrl}/api/v1/diagnostics/bot-logs`);
-      const data = await res.json();
-      if (data.success && Array.isArray(data.logs)) {
-        setBotLogs(data.logs.reverse());
-      }
+      const [botRes, crudRes] = await Promise.all([
+        fetch(`${backendUrl}/api/v1/diagnostics/bot-logs`),
+        fetch(`${backendUrl}/api/v1/diagnostics/crud-bot-logs`),
+      ]);
+      const botData = await botRes.json();
+      const crudData = await crudRes.json();
+
+      if (botData.success && Array.isArray(botData.logs)) setBotLogs(botData.logs.reverse());
+      if (crudData.success && Array.isArray(crudData.logs)) setCrudLogs(crudData.logs.reverse());
     } catch (err) {
-      // Background bot check
+      // Background bot polling handler
     }
   }, []);
 
-useEffect(() => {
-  runFullDiagnostics();
-  fetchBotLogs();
+  useEffect(() => {
+    runFullDiagnostics();
+    fetchBotLogs();
 
-  // Updated timer interval to 30 minutes (1,800,000 ms)
-  const interval = setInterval(() => {
-    if (autoRefresh) {
-      runFullDiagnostics();
-      fetchBotLogs();
-    }
-  }, 1800000); 
+    const interval = setInterval(() => {
+      if (autoRefresh) {
+        runFullDiagnostics();
+        fetchBotLogs();
+      }
+    }, 1800000);
 
-  return () => clearInterval(interval);
-}, [autoRefresh, runFullDiagnostics, fetchBotLogs]);
+    return () => clearInterval(interval);
+  }, [autoRefresh, runFullDiagnostics, fetchBotLogs]);
 
   const passedCount = testResults.filter((t) => t.status === 'PASSED').length;
   const failedCount = testResults.filter((t) => t.status === 'FAILED').length;
@@ -155,7 +169,7 @@ useEffect(() => {
     <div className="min-h-screen bg-slate-950 text-white p-6 md:p-10 font-sans space-y-6">
       <div className="max-w-6xl mx-auto space-y-6">
         
-        {/* Header */}
+        {/* Header Bar */}
         <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 shadow-2xl">
           <div>
             <div className="flex items-center gap-2 text-indigo-400 font-mono text-xs uppercase tracking-widest mb-1">
@@ -163,7 +177,7 @@ useEffect(() => {
             </div>
             <h1 className="text-2xl font-bold text-white">System Diagnostics & Bot Monitor</h1>
             <p className="text-xs text-slate-400 mt-1">
-              Continuously runs end-to-end tests every 15 seconds against UI, Express APIs, and PostgreSQL.
+              Monitored every 30 minutes across UI, Express APIs, and PostgreSQL.
             </p>
           </div>
 
@@ -191,7 +205,7 @@ useEffect(() => {
           </div>
         </div>
 
-        {/* Status Metrics */}
+        {/* Status Metric Cards */}
         <div className="grid grid-cols-3 gap-4">
           <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 text-center">
             <span className="text-xs text-slate-400 uppercase font-mono">Total Monitored Modules</span>
@@ -207,7 +221,7 @@ useEffect(() => {
           </div>
         </div>
 
-        {/* Live Test Execution Monitor */}
+        {/* Live Test Monitor */}
         <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
           <div className="px-6 py-4 border-b border-slate-800 flex items-center justify-between">
             <h2 className="text-xs font-bold text-slate-200 uppercase tracking-wider font-mono">
@@ -246,31 +260,44 @@ useEffect(() => {
           </div>
         </div>
 
-        {/* Background Synthetic QA Bot Telemetry Log */}
-        {botLogs.length > 0 && (
+        {/* Live CRUD Mutation Telemetry Log */}
+        {crudLogs.length > 0 && (
           <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4 shadow-xl">
             <div className="flex items-center justify-between">
               <h2 className="text-xs font-bold text-slate-200 uppercase tracking-wider font-mono flex items-center gap-2">
-                <Cpu className="w-4 h-4 text-indigo-400" /> Background Autonomous Bot Live Stream
+                <Database className="w-4 h-4 text-indigo-400" /> E2E CRUD Database Bot Telemetry
               </h2>
-              <span className="text-[10px] font-mono text-slate-500">Every 60s Synthetic Execution</span>
+              <span className="text-[10px] font-mono text-emerald-400">PostgreSQL Mutations (45s)</span>
             </div>
 
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs text-slate-300 font-mono">
                 <thead className="bg-slate-950 text-slate-400 text-[10px] uppercase border-b border-slate-800">
                   <tr>
-                    <th className="p-2.5">Timestamp</th>
-                    <th className="p-2.5">Synthetic Test</th>
+                    <th className="p-2.5">Time</th>
+                    <th className="p-2.5">Target Module</th>
+                    <th className="p-2.5">Operation</th>
+                    <th className="p-2.5">Target Key</th>
                     <th className="p-2.5">Status</th>
                     <th className="p-2.5 text-right">Latency</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/60">
-                  {botLogs.slice(0, 5).map((log, idx) => (
-                    <tr key={idx} className="hover:bg-slate-800/50">
+                  {crudLogs.slice(0, 5).map((log) => (
+                    <tr key={log.id} className="hover:bg-slate-800/50">
                       <td className="p-2.5 text-slate-500">{new Date(log.timestamp).toLocaleTimeString()}</td>
-                      <td className="p-2.5 text-slate-200">{log.testName}</td>
+                      <td className="p-2.5 font-bold text-slate-200">{log.module}</td>
+                      <td className="p-2.5">
+                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                          log.operation === 'CREATE' ? 'bg-indigo-950 text-indigo-400 border border-indigo-800' :
+                          log.operation === 'READ' ? 'bg-sky-950 text-sky-400 border border-sky-800' :
+                          log.operation === 'UPDATE' ? 'bg-amber-950 text-amber-400 border border-amber-800' :
+                          'bg-rose-950 text-rose-400 border border-rose-800'
+                        }`}>
+                          {log.operation}
+                        </span>
+                      </td>
+                      <td className="p-2.5 text-indigo-300">{log.targetId}</td>
                       <td className="p-2.5">
                         <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
                           log.status === 'PASSED' ? 'bg-emerald-950 text-emerald-400 border border-emerald-800' : 'bg-rose-950 text-rose-400 border border-rose-800'
