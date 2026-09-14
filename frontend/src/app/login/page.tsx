@@ -10,6 +10,7 @@ export default function LoginPage() {
   const router = useRouter();
   const [isSignUp, setIsSignUp] = useState(false);
   
+  // Form Fields
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
@@ -59,6 +60,8 @@ export default function LoginPage() {
   return (
     <div className="min-h-screen bg-slate-950 flex flex-col items-center justify-center p-4">
       <div className="bg-slate-900 border border-slate-800 rounded-2xl p-8 max-w-md w-full space-y-6 shadow-2xl">
+        
+        {/* Header Branding */}
         <div className="text-center space-y-2">
           <div className="inline-flex bg-indigo-600 p-3 rounded-2xl shadow-lg shadow-indigo-500/30">
             <ShieldCheck className="w-8 h-8 text-white" />
@@ -67,12 +70,14 @@ export default function LoginPage() {
           <p className="text-xs text-slate-400">Institutional Regulatory & QA Control Center</p>
         </div>
 
+        {/* Error Alert Box */}
         {error && (
           <div className="p-3 bg-rose-950/80 border border-rose-800 rounded-xl text-xs font-mono text-rose-300">
             {error}
           </div>
         )}
 
+        {/* Form Controls */}
         <form onSubmit={handleSubmit} className="space-y-4">
           {isSignUp && (
             <>
@@ -153,6 +158,7 @@ export default function LoginPage() {
           </button>
         </form>
 
+        {/* Mode Switcher Footer */}
         <div className="pt-4 border-t border-slate-800 flex flex-col gap-3 text-center">
           <button
             type="button"
@@ -165,16 +171,18 @@ export default function LoginPage() {
             {isSignUp ? 'Already have an account? Sign In' : 'Need an institutional account? Sign Up'}
           </button>
 
+          {/* Quick Demo Autofill Badge */}
           {!isSignUp && (
             <button
               type="button"
               onClick={setDemoCredentials}
-              className="text-[11px] font-mono bg-slate-950 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-white py-1.5 px-3 rounded-lg transition cursor-pointer"
+              className="text-[11px] font-mono bg-slate-950 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-white py-1.5 px-3 rounded-lg transition"
             >
               Autofill Seeded Demo Account
             </button>
           )}
         </div>
+
       </div>
     </div>
   );
