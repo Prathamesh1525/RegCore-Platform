@@ -72,23 +72,28 @@ export default function DiagnosticsPage() {
       ];
     }
 
-    // 2. Process all Auto-Discovered Endpoints using strict HTTP methods & expected status
-    for (let i = 0; i < routesManifest.length; i++) {
-      const route = routesManifest[i];
-      const reqMethod = route.method || 'GET';
-      const expectedStatus = route.expectedStatus || 200;
-      const startTime = performance.now();
+   // Replace lines 75-88 in frontend/src/app/diagnostics/page.tsx with this logic:
+for (let i = 0; i < routesManifest.length; i++) {
+  const route = routesManifest[i];
+  const reqMethod = route.method || 'GET';
+  const expectedStatus = route.expectedStatus || 200;
+  const startTime = performance.now();
 
-      try {
-        const res = await fetch(`${API_BASE}${route.path}`, {
-          method: reqMethod,
-          cache: 'no-store',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-user-role': 'AUDITOR',
-          },
-          ...(reqMethod === 'PATCH' ? { body: JSON.stringify({ role: 'SUPER_ADMIN' }) } : {}),
-        });
+  // Only inject non-admin role header for security guard testing
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+  };
+  if (route.name.includes('Escalation Guard')) {
+    headers['x-user-role'] = 'AUDITOR';
+  }
+
+  try {
+    const res = await fetch(`${API_BASE}${route.path}`, {
+      method: reqMethod,
+      cache: 'no-store',
+      headers,
+      ...(reqMethod === 'PATCH' ? { body: JSON.stringify({ role: 'SUPER_ADMIN' }) } : {}),
+    });
 
         const latencyMs = Math.round(performance.now() - startTime);
         let data: any = null;
