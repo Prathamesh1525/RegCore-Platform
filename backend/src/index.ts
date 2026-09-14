@@ -4,6 +4,7 @@ import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 import { createServer } from 'http';
 import { Server } from 'socket.io';
+import { PrismaClient } from '@prisma/client';
 
 import liquidityRoutes from './routes/liquidityRoutes.js';
 import lineageRoutes from './routes/lineageRoutes.js';
@@ -18,19 +19,19 @@ import { QAAutonomousBot } from './services/qaAutonomousBot.js';
 
 const app = express();
 const PORT = process.env.PORT || 5001;
+const prisma = new PrismaClient();
 
-// Start continuous background QA bot
+// Start background autonomous diagnostic bots on engine startup
 const qaBot = QAAutonomousBot.getInstance();
-qaBot.startBot(60000); // Runs synthetic test suite every 60 seconds
+qaBot.startBot(60000); // Dynamic E2E testing every 60 seconds
 
-// Start CRUD bot for database mutation testing
 const crudBot = CRUDBotEngine.getInstance();
-crudBot.startCRUDBot(45000); // Runs CRUD tests every 45 seconds
+crudBot.startCRUDBot(45000); // PostgreSQL CRUD mutation testing every 45 seconds
 
-// 1. Cybersecurity Hardening: Helmet Security Headers
+// 1. Cybersecurity Hardening
 app.use(helmet());
 
-// 2. Production CORS Setup (Allows Vercel Frontend + Localhost)
+// 2. Production CORS Setup
 const allowedOrigins = [
   'https://reg-core-platform.vercel.app',
   'http://localhost:3000',
@@ -62,12 +63,12 @@ const apiLimiter = rateLimit({
 
 app.use(apiLimiter);
 
-// --- Public Diagnostic Endpoints (Mounted BEFORE RBAC Middleware) ---
-const handleBotLogs = (req: express.Request, res: express.Response) => {
+// --- Public Telemetry & Diagnostic Endpoints (Mounted BEFORE RBAC Middleware) ---
+const handleBotLogs = (_req: express.Request, res: express.Response) => {
   res.json({ success: true, logs: qaBot.getLogs() });
 };
 
-const handleCrudLogs = (req: express.Request, res: express.Response) => {
+const handleCrudLogs = (_req: express.Request, res: express.Response) => {
   res.json({ success: true, logs: crudBot.getLogs() });
 };
 
@@ -79,11 +80,11 @@ app.get('/api/v1/diagnostics/crud-bot-logs', handleCrudLogs);
 app.get('/api/diagnostics/crud-bot-logs', handleCrudLogs);
 app.get('/diagnostics/crud-bot-logs', handleCrudLogs);
 
-app.get('/health', (req, res) => {
+app.get('/health', (_req, res) => {
   res.json({ status: 'OK', service: 'Hardened RegTech Gateway', security: 'Helmet + RateLimiting Active' });
 });
 
-// --- RBAC Middleware (Applied to Protected Financial Routes) ---
+// --- RBAC Middleware (Applied to Protected Financial Engine Routes) ---
 app.use(rbacContext);
 
 const httpServer = createServer(app);
@@ -91,10 +92,9 @@ const io = new Server(httpServer, {
   cors: corsOptions,
 });
 
-// Attach Socket.io instance to Express App context for controllers
 app.set('io', io);
 
-// REST Endpoints (/api/v1)
+// REST Route Mounts (/api/v1)
 app.use('/api/v1/liquidity', liquidityRoutes);
 app.use('/api/v1/lineage', lineageRoutes);
 app.use('/api/v1/rules', rulesRoutes);
@@ -102,7 +102,7 @@ app.use('/api/v1/blotter', blotterRoutes);
 app.use('/api/v1/reports', reportRoutes);
 app.use('/api/v1/drilldown', drilldownRoutes);
 
-// Fallback Aliases
+// Route Fallback Aliases
 app.use('/api/liquidity', liquidityRoutes);
 app.use('/api/lineage', lineageRoutes);
 app.use('/api/rules', rulesRoutes);
@@ -117,31 +117,40 @@ app.use('/blotter', blotterRoutes);
 app.use('/reports', reportRoutes);
 app.use('/drilldown', drilldownRoutes);
 
-// WebSocket Real-Time Stream
+// --- Live Real-Time WebSockets Streams ---
 io.on('connection', (socket) => {
   fetchECBLiveRates().then((fx) => socket.emit('liveFxStream', { base: 'USD', rates: fx }));
-  socket.on('disconnect', () => {});
 });
 
+// Live Central Bank FX Rates Polling Loop
 setInterval(async () => {
   const fxData = await fetchECBLiveRates();
   io.emit('liveFxStream', { base: 'USD', rates: fxData, lastUpdated: new Date().toISOString() });
 }, 10000);
 
-setInterval(() => {
-  const breachedLimits = [
-    { type: 'LCR Threshold Breach', asset: 'FX Derivatives', exposure: '$18.5M', severity: 'CRITICAL', counterparty: 'Barclays Capital' },
-    { type: 'Single Counterparty Limit', asset: 'Equities', exposure: '$42.1M', severity: 'HIGH', counterparty: 'Goldman Sachs' },
-    { type: 'HQLA Buffer Deficit', asset: 'Fixed Income', exposure: '$11.0M', severity: 'WARNING', counterparty: 'JPMorgan Chase' },
-  ];
+// Live PostgreSQL Dynamic Risk Alert Stream
+setInterval(async () => {
+  try {
+    const highRiskTrades = await prisma.trade.findMany({
+      where: { notionalAmount: { gte: 1000000 } },
+      take: 1,
+    });
 
-  const randomAlert = breachedLimits[Math.floor(Math.random() * breachedLimits.length)];
-  
-  io.emit('riskAlert', {
-    id: `ALT-${Date.now().toString().slice(-4)}`,
-    ...randomAlert,
-    timestamp: new Date().toLocaleTimeString(),
-  });
+    if (highRiskTrades.length > 0) {
+      const trade = highRiskTrades[0];
+      io.emit('riskAlert', {
+        id: `ALT-${trade.id}`,
+        type: trade.notionalAmount >= 5000000 ? 'Single Counterparty Limit' : 'HQLA Buffer Deficit',
+        asset: trade.assetClass,
+        exposure: `${trade.currency} $${(trade.notionalAmount / 1000000).toFixed(1)}M`,
+        severity: trade.notionalAmount >= 5000000 ? 'CRITICAL' : 'WARNING',
+        counterparty: trade.counterparty,
+        timestamp: new Date().toLocaleTimeString(),
+      });
+    }
+  } catch (err) {
+    console.error('Failed to query live PostgreSQL risk alerts:', err);
+  }
 }, 15000);
 
 httpServer.listen(PORT, () => {
