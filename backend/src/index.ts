@@ -11,7 +11,7 @@ import rulesRoutes from './routes/rulesRoutes.js';
 import blotterRoutes from './routes/blotterRoutes.js';
 import reportRoutes from './routes/reportRoutes.js';
 import drilldownRoutes from './routes/drilldownRoutes.js';
-
+import { CRUDBotEngine } from './services/crudBotService.js';
 import { fetchECBLiveRates } from './services/liveDataIngestion.js';
 import { rbacContext } from './middleware/authMiddleware.js';
 import { QAAutonomousBot } from './services/qaAutonomousBot.js';
@@ -23,13 +23,12 @@ const PORT = process.env.PORT || 5001;
 const qaBot = QAAutonomousBot.getInstance();
 qaBot.startBot(60000); // Runs synthetic test suite every 60 seconds
 
+// Start CRUD bot for database mutation testing
+const crudBot = CRUDBotEngine.getInstance();
+crudBot.startCRUDBot(45000); // Runs CRUD tests every 45 seconds
+
 // 1. Cybersecurity Hardening: Helmet Security Headers
 app.use(helmet());
-
-// Expose live bot monitoring endpoint
-app.get('/api/v1/diagnostics/bot-logs', (req, res) => {
-  res.json({ success: true, logs: qaBot.getLogs() });
-});
 
 // 2. Production CORS Setup (Allows Vercel Frontend + Localhost)
 const allowedOrigins = [
@@ -62,6 +61,29 @@ const apiLimiter = rateLimit({
 });
 
 app.use(apiLimiter);
+
+// --- Public Diagnostic Endpoints (Mounted BEFORE RBAC Middleware) ---
+const handleBotLogs = (req: express.Request, res: express.Response) => {
+  res.json({ success: true, logs: qaBot.getLogs() });
+};
+
+const handleCrudLogs = (req: express.Request, res: express.Response) => {
+  res.json({ success: true, logs: crudBot.getLogs() });
+};
+
+app.get('/api/v1/diagnostics/bot-logs', handleBotLogs);
+app.get('/api/diagnostics/bot-logs', handleBotLogs);
+app.get('/diagnostics/bot-logs', handleBotLogs);
+
+app.get('/api/v1/diagnostics/crud-bot-logs', handleCrudLogs);
+app.get('/api/diagnostics/crud-bot-logs', handleCrudLogs);
+app.get('/diagnostics/crud-bot-logs', handleCrudLogs);
+
+app.get('/health', (req, res) => {
+  res.json({ status: 'OK', service: 'Hardened RegTech Gateway', security: 'Helmet + RateLimiting Active' });
+});
+
+// --- RBAC Middleware (Applied to Protected Financial Routes) ---
 app.use(rbacContext);
 
 const httpServer = createServer(app);
@@ -94,10 +116,6 @@ app.use('/rules', rulesRoutes);
 app.use('/blotter', blotterRoutes);
 app.use('/reports', reportRoutes);
 app.use('/drilldown', drilldownRoutes);
-
-app.get('/health', (req, res) => {
-  res.json({ status: 'OK', service: 'Hardened RegTech Gateway', security: 'Helmet + RateLimiting Active' });
-});
 
 // WebSocket Real-Time Stream
 io.on('connection', (socket) => {
