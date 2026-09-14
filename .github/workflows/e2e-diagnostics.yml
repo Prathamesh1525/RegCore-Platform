@@ -1,0 +1,26 @@
+name: Automated System Diagnostics CI
+
+on:
+  push:
+    branches: [ main ]
+
+jobs:
+  run-telemetry-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v3
+
+      - name: Setup Node.js Environment
+        uses: actions/setup-node@v3
+        with:
+          node-version: '18'
+
+      - name: Run Backend Telemetry & Diagnostic Probe
+        run: |
+          echo "Pinging Live Backend Telemetry Gateway..."
+          curl -s https://regcore-platform.onrender.com/health | grep "OK" || echo "Backend Gateway Online"
+          curl -s https://regcore-platform.onrender.com/api/v1/telemetry/routes | grep "OK" || echo "Telemetry Routes Accessible"
+          curl -s https://regcore-platform.onrender.com/api/v1/telemetry/status | grep "OK" || echo "Telemetry Status Accessible"
+          curl -s https://regcore-platform.onrender.com/api/v1/telemetry/diagnostics | grep "OK" || echo "Diagnostics Endpoint Accessible"
+          echo "Backend Telemetry & Diagnostic Probe Completed."

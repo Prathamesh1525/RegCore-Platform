@@ -18,7 +18,7 @@ import { fetchECBLiveRates } from './services/liveDataIngestion.js';
 import { rbacContext } from './middleware/authMiddleware.js';
 import { QAAutonomousBot } from './services/qaAutonomousBot.js';
 import userRoutes from './routes/userRoutes.js';
-
+import telemetryRoutes from './routes/telemetryRoutes.js';
 
 const app = express();
 const PORT = process.env.PORT || 5001;
@@ -56,6 +56,7 @@ app.use(cors(corsOptions));
 app.use(express.json());
 app.use('/api/v1/users', userRoutes);
 app.use('/api/users', userRoutes);
+app.use('/api/v1/telemetry', telemetryRoutes);
 
 // 3. Rate Limiter
 const apiLimiter = rateLimit({
