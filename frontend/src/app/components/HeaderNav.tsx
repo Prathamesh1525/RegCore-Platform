@@ -16,28 +16,37 @@ import {
   Menu, 
   X,
   LogOut,
-  UserCheck
+  UserCheck,
+  Users
 } from 'lucide-react';
 import FxTicker from './FxTicker';
 
 export default function HeaderNav() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [userRole, setUserRole] = useState<string | null>(null);
+  const [userRole, setUserRole] = useState<string>('SUPER_ADMIN');
   const pathname = usePathname();
   const router = useRouter();
 
-  // Load and monitor user role state from local storage on route changes
   useEffect(() => {
-    const role = localStorage.getItem('user_role');
+    const role = localStorage.getItem('user_role') || 'SUPER_ADMIN';
     setUserRole(role);
   }, [pathname]);
+
+  const handleRoleChange = (newRole: string) => {
+    localStorage.setItem('user_role', newRole);
+    setUserRole(newRole);
+    // Trigger custom event for cross-component reactivity if needed
+    window.dispatchEvent(new Event('storage'));
+  };
 
   const handleLogout = () => {
     localStorage.removeItem('auth_token');
     localStorage.removeItem('user_role');
-    setUserRole(null);
+    setUserRole('SUPER_ADMIN');
     router.push('/login');
   };
+
+  const isSuperAdmin = userRole === 'SUPER_ADMIN' || userRole === 'System_Admin';
 
   const navLinks = [
     { href: '/', label: 'Data Lineage', icon: Database },
@@ -48,9 +57,9 @@ export default function HeaderNav() {
     { href: '/reports', label: 'XBRL Export', icon: FileText },
     { href: '/diagnostics', label: 'UI Diagnostics', icon: CheckSquare },
     { href: '/crud-monitor', label: 'CRUD Monitor', icon: Server },
+    ...(isSuperAdmin ? [{ href: '/users', label: 'Users & RBAC', icon: Users }] : []),
   ];
 
-  // Hide entire header on standalone auth page
   if (pathname === '/login') return null;
 
   return (
@@ -83,7 +92,7 @@ export default function HeaderNav() {
               <Link
                 key={href}
                 href={href}
-                className={`flex items-center gap-1 px-2 py-1.5 rounded-md text-[11px] font-semibold transition ${
+                className={`flex items-center gap-1 px-2.5 py-1.5 rounded-md text-[11px] font-semibold transition ${
                   isActive
                     ? 'bg-indigo-600 text-white shadow-md'
                     : 'bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700'
@@ -95,30 +104,28 @@ export default function HeaderNav() {
           })}
         </nav>
 
-        {/* User Auth Profile & RBAC Role Controller */}
+        {/* User Auth Profile & RBAC Role Switcher */}
         <div className="flex items-center gap-2 shrink-0">
-          {userRole ? (
-            <div className="flex items-center gap-2 bg-slate-950 border border-slate-800 px-3 py-1.5 rounded-xl">
-              <UserCheck className="w-3.5 h-3.5 text-emerald-400" />
-              <span className="text-[10px] font-mono font-bold text-indigo-300 uppercase tracking-wider">
-                {userRole.replace(/_/g, ' ')}
-              </span>
-              <button
-                onClick={handleLogout}
-                title="Sign Out of Session"
-                className="text-slate-400 hover:text-rose-400 transition ml-1 cursor-pointer"
-              >
-                <LogOut className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          ) : (
-            <Link
-              href="/login"
-              className="bg-indigo-600 hover:bg-indigo-500 text-white px-3.5 py-1.5 rounded-xl text-xs font-semibold shadow-md transition"
+          <div className="flex items-center gap-2 bg-slate-950 border border-slate-800 px-2.5 py-1 rounded-xl">
+            <UserCheck className="w-3.5 h-3.5 text-emerald-400" />
+            <select
+              value={userRole}
+              onChange={(e) => handleRoleChange(e.target.value)}
+              className="bg-transparent text-[10px] font-mono font-bold text-indigo-300 uppercase tracking-wider outline-none cursor-pointer"
             >
-              Sign In
-            </Link>
-          )}
+              <option value="SUPER_ADMIN" className="bg-slate-900 text-white">SUPER ADMIN</option>
+              <option value="RISK_MANAGER" className="bg-slate-900 text-white">RISK MANAGER</option>
+              <option value="COMPLIANCE_OFFICER" className="bg-slate-900 text-white">COMPLIANCE OFFICER</option>
+              <option value="AUDITOR" className="bg-slate-900 text-white">AUDITOR</option>
+            </select>
+            <button
+              onClick={handleLogout}
+              title="Sign Out of Session"
+              className="text-slate-400 hover:text-rose-400 transition ml-1 cursor-pointer"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+            </button>
+          </div>
 
           {/* Mobile / Laptop Hamburger Toggle */}
           <button
@@ -130,7 +137,7 @@ export default function HeaderNav() {
           </button>
         </div>
       </div>
-
+    
       {/* Mobile & Medium Screen Overlay Drawer */}
       {mobileMenuOpen && (
         <div className="xl:hidden bg-slate-900 border-b border-slate-800 px-4 pt-2 pb-4 space-y-2">

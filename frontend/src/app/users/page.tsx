@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { ShieldCheck, UserCheck, RefreshCw, AlertCircle, CheckCircle } from 'lucide-react';
+import { ShieldCheck, UserCheck, RefreshCw, AlertCircle, CheckCircle, ShieldAlert } from 'lucide-react';
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL || 'https://regcore-platform.onrender.com';
 
@@ -18,6 +18,19 @@ export default function UsersPage() {
   const [loading, setLoading] = useState<boolean>(true);
   const [activeIdentity, setActiveIdentity] = useState<string>('SUPER_ADMIN');
   const [statusMsg, setStatusMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  useEffect(() => {
+    const role = localStorage.getItem('user_role') || 'SUPER_ADMIN';
+    setActiveIdentity(role);
+
+    const handleStorageChange = () => {
+      const updatedRole = localStorage.getItem('user_role') || 'SUPER_ADMIN';
+      setActiveIdentity(updatedRole);
+    };
+
+    window.addEventListener('storage', handleStorageChange);
+    return () => window.removeEventListener('storage', handleStorageChange);
+  }, []);
 
   const fetchUsers = async () => {
     setLoading(true);
@@ -66,9 +79,25 @@ export default function UsersPage() {
     fetchUsers();
   }, []);
 
+  const isSuperAdmin = activeIdentity === 'SUPER_ADMIN' || activeIdentity === 'System_Admin';
+
+  if (!isSuperAdmin) {
+    return (
+      <div className="p-8 max-w-4xl mx-auto my-12 text-center space-y-4">
+        <div className="bg-rose-950/40 border border-rose-800 p-8 rounded-2xl text-rose-300 font-mono text-sm space-y-3 shadow-2xl">
+          <ShieldAlert className="w-12 h-12 text-rose-500 mx-auto" />
+          <h2 className="text-xl font-bold text-white uppercase tracking-wider">403 Forbidden: Access Restricted</h2>
+          <p className="text-xs text-rose-300 max-w-md mx-auto">
+            The User Management & RBAC Permissions panel is locked. You must be authenticated as <strong>SUPER_ADMIN</strong> to manage institutional identities.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="p-6 md:p-8 space-y-8 max-w-7xl mx-auto w-full">
-      {/* Header & RBAC Identity Simulator */}
+      {/* Header & Role Badge Display */}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl">
         <div>
           <h2 className="text-xl font-bold text-white flex items-center gap-2">
@@ -80,17 +109,10 @@ export default function UsersPage() {
         </div>
 
         <div className="flex items-center gap-3">
-          <span className="text-xs text-slate-400 font-mono">Simulate Active Identity:</span>
-          <select
-            value={activeIdentity}
-            onChange={(e) => setActiveIdentity(e.target.value)}
-            className="bg-slate-950 border border-indigo-500/40 text-indigo-300 text-xs font-mono font-bold rounded-xl px-3 py-2 outline-none focus:border-indigo-400"
-          >
-            <option value="SUPER_ADMIN">SUPER_ADMIN (Full Access)</option>
-            <option value="RISK_MANAGER">RISK_MANAGER (Risk Engine)</option>
-            <option value="COMPLIANCE_OFFICER">COMPLIANCE_OFFICER (COREP)</option>
-            <option value="AUDITOR">AUDITOR (Read Only)</option>
-          </select>
+          <span className="text-xs text-slate-400 font-mono">Active Identity:</span>
+          <span className="px-3 py-1 rounded-xl bg-indigo-950 border border-indigo-500/40 text-indigo-300 font-mono text-xs font-bold">
+            {activeIdentity}
+          </span>
         </div>
       </div>
 

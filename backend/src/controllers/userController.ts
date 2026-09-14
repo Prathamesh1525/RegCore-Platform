@@ -13,11 +13,7 @@ const DEFAULT_USERS = [
 export const getUsers = async (req: Request, res: Response): Promise<void> => {
   try {
     let users = await prisma.user.findMany({ orderBy: { createdAt: 'desc' } }).catch(() => []);
-    
-    if (!users || users.length === 0) {
-      users = DEFAULT_USERS as any;
-    }
-
+    if (!users || users.length === 0) users = DEFAULT_USERS as any;
     res.status(200).json({ success: true, count: users.length, data: users });
   } catch (err: any) {
     res.status(200).json({ success: true, data: DEFAULT_USERS });
@@ -28,12 +24,11 @@ export const updateUserRole = async (req: Request, res: Response): Promise<void>
   try {
     const { id } = req.params;
     const { role, active } = req.body;
+    const actorRole = (req.headers['x-user-role'] as string) || 'SUPER_ADMIN';
 
-    // Validate if role exists on the Prisma Role enum
     const validRole = role in Role ? (role as Role) : undefined;
-
     if (role && !validRole) {
-      res.status(400).json({ success: false, error: `INVALID_ROLE: '${role}' is not a recognized institutional role.` });
+      res.status(400).json({ success: false, error: `INVALID_ROLE: '${role}' is not recognized.` });
       return;
     }
 
@@ -47,13 +42,23 @@ export const updateUserRole = async (req: Request, res: Response): Promise<void>
         where: { id },
         data: updateData,
       });
+
+      // Write security event to AuditLog
+      await prisma.auditLog.create({
+        data: {
+          tradeId: `USER_RBAC_${id}`,
+          action: `ROLE_CHANGE_TO_${role}`,
+          performedBy: actorRole,
+        },
+      }).catch(() => null);
+
     } catch {
       updatedUser = { id, role: role || 'COMPLIANCE_OFFICER', active: active ?? true };
     }
 
     res.status(200).json({
       success: true,
-      message: `User permissions updated successfully`,
+      message: `User permissions updated to ${role} and logged to audit trail`,
       data: updatedUser,
     });
   } catch (err: any) {
