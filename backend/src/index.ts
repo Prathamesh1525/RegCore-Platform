@@ -5,10 +5,13 @@ import rateLimit from 'express-rate-limit';
 import { createServer } from 'http';
 import { Server } from 'socket.io';
 
+import liquidityRoutes from './routes/liquidityRoutes.js';
 import lineageRoutes from './routes/lineageRoutes.js';
 import rulesRoutes from './routes/rulesRoutes.js';
 import blotterRoutes from './routes/blotterRoutes.js';
 import reportRoutes from './routes/reportRoutes.js';
+import drilldownRoutes from './routes/drilldownRoutes.js';
+
 import { fetchECBLiveRates } from './services/liveDataIngestion.js';
 import { rbacContext } from './middleware/authMiddleware.js';
 
@@ -59,21 +62,28 @@ const io = new Server(httpServer, {
 // Attach Socket.io instance to Express App context for controllers
 app.set('io', io);
 
-// REST Endpoints (Mounted on /api/v1, /api, and root routes)
+// REST Endpoints (/api/v1)
+app.use('/api/v1/liquidity', liquidityRoutes);
 app.use('/api/v1/lineage', lineageRoutes);
 app.use('/api/v1/rules', rulesRoutes);
 app.use('/api/v1/blotter', blotterRoutes);
 app.use('/api/v1/reports', reportRoutes);
+app.use('/api/v1/drilldown', drilldownRoutes);
 
+// Fallback Aliases
+app.use('/api/liquidity', liquidityRoutes);
 app.use('/api/lineage', lineageRoutes);
 app.use('/api/rules', rulesRoutes);
 app.use('/api/blotter', blotterRoutes);
 app.use('/api/reports', reportRoutes);
+app.use('/api/drilldown', drilldownRoutes);
 
+app.use('/liquidity', liquidityRoutes);
 app.use('/lineage', lineageRoutes);
 app.use('/rules', rulesRoutes);
 app.use('/blotter', blotterRoutes);
 app.use('/reports', reportRoutes);
+app.use('/drilldown', drilldownRoutes);
 
 app.get('/health', (req, res) => {
   res.json({ status: 'OK', service: 'Hardened RegTech Gateway', security: 'Helmet + RateLimiting Active' });
