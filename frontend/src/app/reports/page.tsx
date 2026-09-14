@@ -8,7 +8,8 @@ import {
   CheckCircle, 
   History,
   Download,
-  Code2
+  Code2,
+  Building2
 } from 'lucide-react';
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL || 'https://regcore-platform.onrender.com';
@@ -37,6 +38,7 @@ export default function ReportsStudioPage() {
   const [loading, setLoading] = useState<boolean>(true);
   const [xbrlXml, setXbrlXml] = useState<string | null>(null);
   const [exporting, setExporting] = useState<boolean>(false);
+  const [template, setTemplate] = useState<string>('C_07_00');
 
   const fetchReports = async () => {
     setLoading(true);
@@ -94,11 +96,22 @@ export default function ReportsStudioPage() {
   const handleGenerateXbrl = async () => {
     setExporting(true);
     try {
-      const evalRes = await fetch(`${API_BASE}/api/v1/rules/evaluate`, { cache: 'no-store' });
-      const evalJson = await evalRes.json();
-      const summary = evalJson.summary || {};
+      const res = await fetch(`${API_BASE}/api/v1/reports/export`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ templateId: template, format: 'XBRL_XML' }),
+      });
 
-      const xmlContent = `<?xml version="1.0" encoding="UTF-8"?>
+      if (res.ok) {
+        const xmlContent = await res.text();
+        setXbrlXml(xmlContent);
+      } else {
+        // Fallback generator using live evaluation metrics
+        const evalRes = await fetch(`${API_BASE}/api/v1/rules/evaluate`, { cache: 'no-store' });
+        const evalJson = await evalRes.json();
+        const summary = evalJson.summary || {};
+
+        const xmlContent = `<?xml version="1.0" encoding="UTF-8"?>
 <xbrli:xbrl 
   xmlns:xbrli="http://www.xbrl.org/2003/instance"
   xmlns:link="http://www.xbrl.org/2003/linkbase"
@@ -118,8 +131,8 @@ export default function ReportsStudioPage() {
   <eba:TotalRWA contextRef="c_FY2026_Q3" unitRef="u_USD" decimals="2">${summary.totalRWA || 0}</eba:TotalRWA>
   <eba:CapitalRequirement contextRef="c_FY2026_Q3" unitRef="u_USD" decimals="2">${summary.totalCapitalRequirementUSD || 0}</eba:CapitalRequirement>
 </xbrli:xbrl>`;
-
-      setXbrlXml(xmlContent);
+        setXbrlXml(xmlContent);
+      }
     } catch (err) {
       console.error('XBRL export failed:', err);
     } finally {
@@ -133,7 +146,7 @@ export default function ReportsStudioPage() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `XBRL_COREP_CAR_${Date.now()}.xml`;
+    a.download = `XBRL_COREP_${template}_${Date.now()}.xml`;
     a.click();
   };
 
@@ -150,13 +163,27 @@ export default function ReportsStudioPage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="flex items-center gap-1.5 bg-slate-950 border border-slate-800 px-3 py-1.5 rounded-xl">
+            <Building2 className="w-3.5 h-3.5 text-indigo-400" />
+            <select
+              value={template}
+              onChange={(e) => setTemplate(e.target.value)}
+              className="bg-transparent text-xs text-white font-mono focus:outline-none cursor-pointer"
+            >
+              <option value="C_07_00" className="bg-slate-900">COREP C 07.00 (SA RWA)</option>
+              <option value="C_08_01" className="bg-slate-900">COREP C 08.01 (IRB)</option>
+              <option value="C_47_00" className="bg-slate-900">COREP C 47.00 (Leverage)</option>
+            </select>
+          </div>
+
           <button 
             onClick={fetchReports} 
             className="flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 px-3 py-2 rounded-xl text-xs font-semibold border border-slate-700 transition cursor-pointer"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} /> Refresh Data
           </button>
+          
           <button
             onClick={handleGenerateXbrl}
             disabled={exporting}
@@ -174,7 +201,7 @@ export default function ReportsStudioPage() {
           <div className="flex justify-between items-center">
             <span className="text-xs font-mono font-bold text-indigo-400 uppercase tracking-wide flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-              Generated XBRL Taxonomy Schema (EBA COREP Compliant)
+              Generated XBRL Taxonomy Schema (EBA COREP {template} Compliant)
             </span>
             <button
               onClick={handleDownloadXml}
@@ -240,16 +267,16 @@ export default function ReportsStudioPage() {
             <tbody className="divide-y divide-slate-800">
               {auditLogs.length > 0 ? (
                 auditLogs.map((log) => (
-                  <tr key={log.id} className="hover:bg-slate-800/50 transition">
-                    <td className="p-3 font-mono text-indigo-400 font-medium">{log.id}</td>
-                    <td className="p-3 font-mono text-slate-200">{log.tradeId}</td>
+                  <tr key={log.id} className="hover:bg-slate-800/50 transition font-mono">
+                    <td className="p-3 text-indigo-400 font-medium">{log.id}</td>
+                    <td className="p-3 text-slate-200">{log.tradeId}</td>
                     <td className="p-3">
-                      <span className="bg-slate-800 text-slate-300 px-2 py-0.5 rounded font-mono text-[10px]">
+                      <span className="bg-slate-800 text-slate-300 px-2 py-0.5 rounded text-[10px]">
                         {log.action}
                       </span>
                     </td>
                     <td className="p-3 text-slate-400">{log.performedBy}</td>
-                    <td className="p-3 text-right text-slate-500 font-mono">
+                    <td className="p-3 text-right text-slate-500">
                       {new Date(log.timestamp || log.createdAt || Date.now()).toLocaleString()}
                     </td>
                   </tr>

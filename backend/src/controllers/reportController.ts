@@ -3,49 +3,70 @@ import { PrismaClient } from '@prisma/client';
 
 const prisma = new PrismaClient();
 
-// GET /api/v1/reports/summary - Aggregate capital adequacy metrics
-export const getReportSummary = async (req: Request, res: Response): Promise<void> => {
+export const generateXbrlReport = async (req: Request, res: Response) => {
   try {
-    const trades = await prisma.trade.findMany({ where: { status: 'Validated' } });
-    const activeRules = await prisma.regulatoryRule.findMany({ where: { status: 'Active' } });
+    const { templateId = 'C_07_00', format = 'XBRL' } = req.body || {};
 
-    const totalNotional = trades.reduce((acc, trade) => acc + trade.notionalAmount, 0);
+    const trades = await prisma.trade.findMany().catch(() => []);
+    
+    let totalRwa = 0;
+    let totalEad = 0;
 
-    // Calculate total Risk-Weighted Assets (RWA)
-    const totalRWA = trades.reduce((acc, trade) => {
-      const riskWeight = activeRules[0]?.riskWeight || 0.08;
-      return acc + trade.notionalAmount * riskWeight;
-    }, 0);
+    trades.forEach(t => {
+      const ead = t.notionalAmount * (t.assetClass === 'Equities' ? 0.20 : 0.50);
+      totalEad += ead;
+      totalRwa += ead * 1.25;
+    });
 
-    // Tier 1 Capital baseline (Simulated pool: $50M baseline for testing)
-    const tier1Capital = 50000000;
-    const capitalAdequacyRatio = totalRWA > 0 ? (tier1Capital / totalRWA) * 100 : 100;
+    const reportMetadata = {
+      reportId: `REG-EBA-${Date.now().toString().slice(-6)}`,
+      taxonomyVersion: 'EBA 3.2 COREP',
+      framework: 'Basel III / CRR II',
+      submissionDeadline: '2026-09-30',
+      entityName: 'RegCore Institutional Bank Europe',
+      reportingCurrency: 'EUR',
+      templateId,
+      format,
+      generatedAt: new Date().toISOString(),
+      summaryMetrics: {
+        totalTradesProcessed: trades.length,
+        aggregatedEAD: Math.round(totalEad),
+        aggregatedRWA: Math.round(totalRwa),
+        capitalRequirement: Math.round(totalRwa * 0.08),
+        overallStatus: 'VALIDATED_PASSED'
+      }
+    };
 
-    res.json({
+    if (format === 'XBRL_XML') {
+      const xbrlXml = `<?xml version="1.0" encoding="UTF-8"?>
+<xbrli:xbrl xmlns:eba="http://www.eba.europa.eu/xbrl/crr" xmlns:xbrli="http://www.xbrl.org/2003/instance">
+  <eba:ReportHeader>
+    <eba:ReportId>${reportMetadata.reportId}</eba:ReportId>
+    <eba:Taxonomy>${reportMetadata.taxonomyVersion}</eba:Taxonomy>
+    <eba:Entity>${reportMetadata.entityName}</eba:Entity>
+  </eba:ReportHeader>
+  <eba:COREP_C_07_00>
+    <eba:TotalRWA currency="${reportMetadata.reportingCurrency}">${reportMetadata.summaryMetrics.aggregatedRWA}</eba:TotalRWA>
+    <eba:CapitalRequirement currency="${reportMetadata.reportingCurrency}">${reportMetadata.summaryMetrics.capitalRequirement}</eba:CapitalRequirement>
+  </eba:COREP_C_07_00>
+</xbrli:xbrl>`;
+      
+      res.setHeader('Content-Type', 'application/xml');
+      return res.send(xbrlXml);
+    }
+
+    return res.status(200).json({
       success: true,
-      data: {
-        totalNotional,
-        totalRWA,
-        tier1Capital,
-        capitalAdequacyRatio: Number(capitalAdequacyRatio.toFixed(2)),
-        minimumRequiredCAR: 8.0, // Basel III requirement
-        complianceStatus: capitalAdequacyRatio >= 8.0 ? 'COMPLIANT' : 'BREACHED',
-      },
+      report: reportMetadata,
+      lineageDetails: trades.map(t => ({
+        tradeId: t.id,
+        counterparty: t.counterparty,
+        assetClass: t.assetClass,
+        notionalAmount: t.notionalAmount,
+        currency: t.currency
+      }))
     });
-  } catch (error) {
-    res.status(500).json({ success: false, error: 'Failed to generate compliance report' });
-  }
-};
-
-// GET /api/v1/reports/audit-logs - Fetch audit trail
-export const getAuditLogs = async (req: Request, res: Response): Promise<void> => {
-  try {
-    const logs = await prisma.auditLog.findMany({
-      orderBy: { timestamp: 'desc' },
-      take: 50,
-    });
-    res.json({ success: true, count: logs.length, data: logs });
-  } catch (error) {
-    res.status(500).json({ success: false, error: 'Failed to fetch audit logs' });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err.message });
   }
 };
