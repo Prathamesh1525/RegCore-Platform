@@ -14,12 +14,22 @@ import drilldownRoutes from './routes/drilldownRoutes.js';
 
 import { fetchECBLiveRates } from './services/liveDataIngestion.js';
 import { rbacContext } from './middleware/authMiddleware.js';
+import { QAAutonomousBot } from './services/qaAutonomousBot.js';
 
 const app = express();
 const PORT = process.env.PORT || 5001;
 
+// Start continuous background QA bot
+const qaBot = QAAutonomousBot.getInstance();
+qaBot.startBot(60000); // Runs synthetic test suite every 60 seconds
+
 // 1. Cybersecurity Hardening: Helmet Security Headers
 app.use(helmet());
+
+// Expose live bot monitoring endpoint
+app.get('/api/v1/diagnostics/bot-logs', (req, res) => {
+  res.json({ success: true, logs: qaBot.getLogs() });
+});
 
 // 2. Production CORS Setup (Allows Vercel Frontend + Localhost)
 const allowedOrigins = [
