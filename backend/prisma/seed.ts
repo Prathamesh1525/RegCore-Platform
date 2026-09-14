@@ -1,8 +1,55 @@
 import { PrismaClient } from '@prisma/client';
+import bcrypt from 'bcryptjs';
 
 const prisma = new PrismaClient();
 
 async function main() {
+  console.log('🌱 Starting database seeding process...');
+
+  const defaultPasswordHash = await bcrypt.hash('RegCore@2026!', 10);
+
+  const initialUsers = [
+    {
+      email: 'compliance@regcore.com',
+      name: 'Sarah Jenkins (Chief Compliance Officer)',
+      password: defaultPasswordHash,
+      role: 'Compliance_Officer' as const,
+    },
+    {
+      email: 'risk.manager@regcore.com',
+      name: 'Alex Vance (Risk Engine Lead)',
+      password: defaultPasswordHash,
+      role: 'Risk_Manager' as const,
+    },
+    {
+      email: 'trader@regcore.com',
+      name: 'Marcus Sterling (Institutional Desk)',
+      password: defaultPasswordHash,
+      role: 'Trading_Desk' as const,
+    },
+    {
+      email: 'auditor@regcore.com',
+      name: 'Elena Rostova (External Auditor)',
+      password: defaultPasswordHash,
+      role: 'Auditor' as const,
+    },
+    {
+      email: 'admin@regcore.com',
+      name: 'Platform Systems Admin',
+      password: defaultPasswordHash,
+      role: 'System_Admin' as const,
+    },
+  ];
+
+  for (const user of initialUsers) {
+    await prisma.user.upsert({
+      where: { email: user.email },
+      update: {},
+      create: user,
+    });
+  }
+  console.log('✅ Institutional Users & RBAC Roles seeded successfully.');
+
   await prisma.trade.createMany({
     data: [
       {
@@ -51,13 +98,13 @@ async function main() {
     skipDuplicates: true,
   });
 
-  console.log('Database successfully seeded!');
+  console.log('🚀 Database seeding complete!');
 }
 
 main()
   .catch((e) => {
-    console.error(e);
-    throw e;
+    console.error('❌ Database Seeding Error:', e);
+    process.exit(1);
   })
   .finally(async () => {
     await prisma.$disconnect();

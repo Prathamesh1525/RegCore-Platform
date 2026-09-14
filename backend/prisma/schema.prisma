@@ -39,3 +39,21 @@ model AuditLog {
   performedBy String
   timestamp   DateTime @default(now())
 }
+
+enum Role {
+  Compliance_Officer
+  Risk_Manager
+  Trading_Desk
+  Auditor
+  System_Admin
+}
+
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  name      String
+  password  String
+  role      Role     @default(Compliance_Officer)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}

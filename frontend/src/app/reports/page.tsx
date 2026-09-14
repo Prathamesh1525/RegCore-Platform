@@ -41,6 +41,7 @@ export default function ReportsStudioPage() {
   const fetchReports = async () => {
     setLoading(true);
     try {
+      // 100% Live calculation execution against backend SA-CCR engine
       const evalRes = await fetch(`${API_BASE}/api/v1/rules/evaluate`, { cache: 'no-store' });
       const evalJson = await evalRes.json();
 
@@ -73,13 +74,14 @@ export default function ReportsStudioPage() {
         ]);
       }
 
+      // Fetch live audit trail logs directly from PostgreSQL
       const logsRes = await fetch(`${API_BASE}/api/v1/blotter/audit-logs`, { cache: 'no-store' });
       const logsResult = await logsRes.json();
       if (logsResult.success && Array.isArray(logsResult.data)) {
         setAuditLogs(logsResult.data);
       }
     } catch (err) {
-      console.error('Failed to fetch reports studio data:', err);
+      console.error('Failed to fetch live reports studio data:', err);
     } finally {
       setLoading(false);
     }

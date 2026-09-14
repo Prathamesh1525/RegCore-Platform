@@ -5,6 +5,7 @@ import rateLimit from 'express-rate-limit';
 import { createServer } from 'http';
 import { Server } from 'socket.io';
 import { PrismaClient } from '@prisma/client';
+import authRoutes from './routes/authRoutes.js';
 
 import liquidityRoutes from './routes/liquidityRoutes.js';
 import lineageRoutes from './routes/lineageRoutes.js';
@@ -116,6 +117,11 @@ app.use('/rules', rulesRoutes);
 app.use('/blotter', blotterRoutes);
 app.use('/reports', reportRoutes);
 app.use('/drilldown', drilldownRoutes);
+
+// Mount public auth endpoints
+app.use('/api/v1/auth', authRoutes);
+app.use('/api/auth', authRoutes);
+app.use('/auth', authRoutes);
 
 // --- Live Real-Time WebSockets Streams ---
 io.on('connection', (socket) => {
