@@ -12,8 +12,7 @@ import {
   MarkerType
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { ShieldCheck, RefreshCw, Database, Cpu, Table, Sliders, FileText, Menu, X } from 'lucide-react';
-import Link from 'next/link';
+import { RefreshCw, Database, Cpu } from 'lucide-react';
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL || 'https://regcore-platform.onrender.com';
 
@@ -22,7 +21,6 @@ export default function LineageDashboard() {
   const [edges, setEdges, onEdgesChange] = useEdgesState<any>([]);
   const [loading, setLoading] = useState(true);
   const [selectedNode, setSelectedNode] = useState<any>(null);
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const fetchLineage = async () => {
     setLoading(true);
@@ -84,47 +82,15 @@ export default function LineageDashboard() {
   };
 
   return (
-    <div className="flex min-h-screen bg-slate-950 text-slate-100 flex-col w-full overflow-x-hidden">
-      <header className="bg-slate-900 border-b border-slate-800 px-4 sm:px-6 sticky top-0 z-40">
-        <div className="h-16 flex items-center justify-between gap-4 max-w-7xl mx-auto w-full">
-          <div className="flex items-center space-x-3 shrink-0">
-            <div className="bg-indigo-600 p-2 rounded-xl shadow-lg shadow-indigo-500/30">
-              <ShieldCheck className="w-5 h-5 sm:w-6 sm:h-6 text-white" />
-            </div>
-            <div>
-              <h1 className="font-bold text-sm sm:text-lg text-white leading-tight">RegCore Platform</h1>
-              <p className="text-[9px] sm:text-[10px] font-mono text-indigo-400 uppercase tracking-widest hidden sm:block">
-                AxiomSL & Nasdaq CV11 Architecture
-              </p>
-            </div>
-          </div>
-
-          <div className="hidden lg:flex items-center space-x-2 shrink-0">
-            <Link href="/" className="flex items-center gap-1.5 bg-indigo-600 text-white px-3 py-1.5 rounded-lg text-xs font-semibold shadow transition">
-              <Database className="w-3.5 h-3.5" /> Data Lineage
-            </Link>
-            <Link href="/reports" className="flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-700 transition">
-              <FileText className="w-3.5 h-3.5" /> XBRL Export
-            </Link>
-            <Link href="/rules" className="flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-700 transition">
-              <Sliders className="w-3.5 h-3.5" /> Rules Engine
-            </Link>
-            <Link href="/blotter" className="flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-700 transition">
-              <Table className="w-3.5 h-3.5" /> Blotter & Audit
-            </Link>
-            <button onClick={fetchLineage} className="flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-700 transition ml-2 cursor-pointer">
-              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} /> Sync
-            </button>
-          </div>
-
-          <button onClick={() => setMobileMenuOpen(!mobileMenuOpen)} className="lg:hidden p-2 rounded-lg bg-slate-800 text-slate-300 border border-slate-700">
-            {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
-          </button>
-        </div>
-      </header>
-
+    <div className="flex h-[calc(100vh-4rem)] bg-slate-950 text-slate-100 flex-col w-full overflow-hidden">
       <div className="flex-1 flex flex-col lg:flex-row overflow-hidden w-full">
         <div className="flex-1 bg-slate-950 relative min-h-[450px]">
+          <button 
+            onClick={fetchLineage} 
+            className="absolute top-4 left-4 z-10 flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-slate-300 px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-700 transition cursor-pointer"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} /> Sync Lineage
+          </button>
           <ReactFlow
             nodes={nodes}
             edges={edges}
