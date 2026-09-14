@@ -2,13 +2,13 @@
   "name": "regtech-backend",
   "version": "1.0.0",
   "type": "module",
-  "scripts": {
-    "dev": "tsx watch src/index.ts",
-    "build": "tsc",
-    "start": "node dist/index.js",
-    "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js --config=jest.config.cjs --passWithNoTests",
-    "postinstall": "prisma generate"
-  },
+ "scripts": {
+  "dev": "tsx watch src/index.ts",
+  "build": "tsc",
+  "start": "node dist/index.js",
+  "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js --config=jest.config.cjs --passWithNoTests",
+  "postinstall": "prisma generate"
+},
   "dependencies": {
     "axios": "^1.20.0",
     "cors": "^2.8.6",
