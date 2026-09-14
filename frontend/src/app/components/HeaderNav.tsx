@@ -11,6 +11,7 @@ import {
   FileText, 
   Activity, 
   Search, 
+  CheckSquare,
   Menu, 
   X 
 } from 'lucide-react';
@@ -27,6 +28,7 @@ export default function HeaderNav() {
     { href: '/liquidity', label: 'Liquidity Stress', icon: Activity },
     { href: '/drilldown', label: 'COREP Drill-Down', icon: Search },
     { href: '/reports', label: 'XBRL Export', icon: FileText },
+    { href: '/diagnostics', label: 'Live Diagnostics QA', icon: CheckSquare },
   ];
 
   return (
@@ -47,12 +49,12 @@ export default function HeaderNav() {
         </div>
 
         {/* Global FX Ticker (Hidden on small screens) */}
-        <div className="hidden xl:block flex-1 max-w-sm">
+        <div className="hidden xl:block flex-1 max-w-xs">
           <FxTicker />
         </div>
 
         {/* Desktop Navigation */}
-        <nav className="hidden lg:flex items-center space-x-1.5 shrink-0">
+        <nav className="hidden lg:flex items-center space-x-1 shrink-0">
           {navLinks.map(({ href, label, icon: Icon }) => {
             const isActive = pathname === href;
             return (
