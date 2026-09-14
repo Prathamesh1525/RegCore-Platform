@@ -133,19 +133,20 @@ export default function LiveDiagnosticsPage() {
     }
   }, []);
 
-  useEffect(() => {
-    runFullDiagnostics();
-    fetchBotLogs();
+useEffect(() => {
+  runFullDiagnostics();
+  fetchBotLogs();
 
-    const interval = setInterval(() => {
-      if (autoRefresh) {
-        runFullDiagnostics();
-        fetchBotLogs();
-      }
-    }, 15000);
+  // Updated timer interval to 30 minutes (1,800,000 ms)
+  const interval = setInterval(() => {
+    if (autoRefresh) {
+      runFullDiagnostics();
+      fetchBotLogs();
+    }
+  }, 1800000); 
 
-    return () => clearInterval(interval);
-  }, [autoRefresh, runFullDiagnostics, fetchBotLogs]);
+  return () => clearInterval(interval);
+}, [autoRefresh, runFullDiagnostics, fetchBotLogs]);
 
   const passedCount = testResults.filter((t) => t.status === 'PASSED').length;
   const failedCount = testResults.filter((t) => t.status === 'FAILED').length;

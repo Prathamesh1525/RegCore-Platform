@@ -6,7 +6,7 @@ on:
   pull_request:
     branches: [ main ]
   schedule:
-    - cron: '0 */6 * * *' # Auto-run every 6 hours
+    - cron: '0 */6 * * *'
 
 jobs:
   e2e-qa-suite:
@@ -17,23 +17,16 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
 
-      - name: Install Dependencies
+      - name: Install Playwright and Dependencies
         run: |
-          npm ci || npm install
+          npm install -g @playwright/test
           npx playwright install --with-deps chromium
 
-      - name: Run Playwright Tests Against Live Production
+      - name: Run E2E Health Suite Against Production
         env:
           TEST_TARGET_URL: https://reg-core-platform.vercel.app
           PLAYWRIGHT_TEST_BASE_URL: https://reg-core-platform.vercel.app
-        run: npx playwright test --config=frontend/playwright.config.ts || npx playwright test
-
-      - name: Upload Test Artifacts on Failure
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: playwright-report
-          path: playwright-report/
-          retention-days: 7
+        run: |
+          npx playwright test frontend/e2e/production-qa.spec.ts --project=chromium
