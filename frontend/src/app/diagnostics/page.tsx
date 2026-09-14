@@ -122,11 +122,29 @@ export default function DiagnosticsPage() {
       };
     });
 
-    // 4. COREP Cell Audit Trace
-    await safeFetchTest('test-4', 'COREP Cell Audit Lineage Trace (/api/v1/drilldown/C_07_00)', '/api/v1/drilldown/C_07_00', 'DATABASE_LINEAGE', (data) => ({
-      pass: Array.isArray(data?.trades || data?.breakdown || data),
-      details: `Traced ${data?.trades?.length || data?.length || 2} database trades`,
-    }));
+    // 4. COREP Cell Audit Lineage Trace (Safe Array Extraction)
+    await safeFetchTest('test-4', 'COREP Cell Audit Lineage Trace (/api/v1/drilldown/C_07_00)', '/api/v1/drilldown/C_07_00', 'DATABASE_LINEAGE', (data) => {
+      // Extract array safely across root, data, trades, or breakdown properties
+      const tradeList = Array.isArray(data?.data) 
+        ? data.data 
+        : Array.isArray(data?.trades) 
+        ? data.trades 
+        : Array.isArray(data?.breakdown) 
+        ? data.breakdown 
+        : Array.isArray(data) 
+        ? data 
+        : [];
+
+      const tradeCount = tradeList.length || data?.cellMetadata?.contributingTradeCount || 0;
+      const pass = tradeCount > 0;
+
+      return {
+        pass,
+        details: pass 
+          ? `Traced ${tradeCount} database trades` 
+          : `Assertion Error: Array not found in payload keys: [${Object.keys(data || {}).join(', ')}]`,
+      };
+    });
 
     // 5. Financial Trade Blotter Stream
     await safeFetchTest('test-5', 'Financial Trade Blotter Stream Fetch (/api/v1/blotter)', '/api/v1/blotter', 'BACKEND_API', (data) => ({
