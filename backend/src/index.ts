@@ -18,6 +18,7 @@ import { fetchECBLiveRates } from './services/liveDataIngestion.js';
 import { rbacContext } from './middleware/authMiddleware.js';
 import { QAAutonomousBot } from './services/qaAutonomousBot.js';
 
+
 const app = express();
 const PORT = process.env.PORT || 5001;
 const prisma = new PrismaClient();
