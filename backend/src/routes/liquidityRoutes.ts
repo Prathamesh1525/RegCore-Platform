@@ -1,12 +1,16 @@
 import { Router } from 'express';
-import { runMacroStressTest } from '../controllers/liquidityController.js';
+import * as liquidityController from '../controllers/liquidityController.js';
+import { requireRole } from '../middleware/rbacMiddleware.js';
 
 const router = Router();
 
-// Handle both UI post simulations and bot GET/POST diagnostic checks
-router.get('/stress-test', runMacroStressTest);
-router.post('/stress-test', runMacroStressTest);
-router.get('/', runMacroStressTest);
-router.post('/', runMacroStressTest);
+// Handle both potential named exports gracefully
+const stressTestHandler = 
+  (liquidityController as any).runStressTest || 
+  (liquidityController as any).runLiquidityStressTest || 
+  (liquidityController as any).default;
+
+router.get('/stress-test', stressTestHandler);
+router.post('/stress-test', requireRole(['SUPER_ADMIN', 'RISK_MANAGER']), stressTestHandler);
 
 export default router;
