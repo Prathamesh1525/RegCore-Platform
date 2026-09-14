@@ -1,138 +1,182 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
-import { Database, RefreshCw, CheckCircle2, XCircle, Loader2, Server, Terminal } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { Server, Activity, Plus, RefreshCw, Send, CheckCircle2 } from 'lucide-react';
 
-interface CRUDLog {
-  id: string;
-  module: 'BLOTTER' | 'RULES_ENGINE' | 'AUDIT_TRAIL';
-  operation: 'CREATE' | 'READ' | 'UPDATE' | 'DELETE';
-  status: 'PASSED' | 'FAILED';
-  targetId: string;
-  latencyMs: number;
-  timestamp: string;
-  error?: string;
-}
+const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL || 'https://regcore-platform.onrender.com';
 
-export default function CRUDMonitorPage() {
-  const [logs, setLogs] = useState<CRUDLog[]>([]);
-  const [loading, setLoading] = useState<boolean>(true);
+export default function CrudMonitorPage() {
+  const [counterparty, setCounterparty] = useState('Goldman Sachs');
+  const [assetClass, setAssetClass] = useState('Equities');
+  const [notional, setNotional] = useState(5000000);
+  const [currency, setCurrency] = useState('USD');
 
-  const fetchCrudLogs = useCallback(async () => {
-    setLoading(true);
-    const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL || 'https://regcore-platform.onrender.com';
+  const [loading, setLoading] = useState(false);
+  const [logs, setLogs] = useState<any[]>([]);
+  const [statusMsg, setStatusMsg] = useState<string | null>(null);
+
+  const fetchAuditLogs = async () => {
     try {
-      const res = await fetch(`${backendUrl}/api/v1/diagnostics/crud-bot-logs`, { cache: 'no-store' });
+      const res = await fetch(`${API_BASE}/api/v1/blotter/audit-logs`, { cache: 'no-store' });
       const data = await res.json();
-      if (data.success && Array.isArray(data.logs)) {
-        setLogs(data.logs.reverse());
+      if (data.success && Array.isArray(data.data)) {
+        setLogs(data.data);
       }
     } catch (err) {
-      console.error('Failed to fetch CRUD telemetry:', err);
+      console.error('Audit log fetch error:', err);
+    }
+  };
+
+  useEffect(() => {
+    fetchAuditLogs();
+  }, []);
+
+  const handleCreateTrade = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoading(true);
+    setStatusMsg(null);
+
+    try {
+      const res = await fetch(`${API_BASE}/api/v1/blotter`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          counterparty,
+          assetClass,
+          notionalAmount: Number(notional),
+          currency,
+        }),
+      });
+      const data = await res.json();
+
+      if (data.success) {
+        setStatusMsg(`Trade ${data.data?.id || 'TRD-NEW'} inserted into PostgreSQL successfully.`);
+        fetchAuditLogs();
+      }
+    } catch (err: any) {
+      setStatusMsg(`Mutation Failed: ${err.message}`);
     } finally {
       setLoading(false);
     }
-  }, []);
-
-  useEffect(() => {
-    fetchCrudLogs();
-    const interval = setInterval(fetchCrudLogs, 15000);
-    return () => clearInterval(interval);
-  }, [fetchCrudLogs]);
-
-  const passedCount = logs.filter((l) => l.status === 'PASSED').length;
-  const failedCount = logs.filter((l) => l.status === 'FAILED').length;
+  };
 
   return (
-    <div className="p-6 md:p-8 max-w-7xl mx-auto w-full space-y-8 text-white font-sans">
-      {/* Header */}
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 flex justify-between items-center shadow-2xl">
+    <div className="p-6 md:p-8 space-y-8 max-w-7xl mx-auto w-full">
+      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 flex flex-col md:flex-row justify-between items-start md:items-center gap-4 shadow-xl">
         <div>
-          <div className="flex items-center gap-2 text-indigo-400 font-mono text-xs uppercase tracking-widest mb-1">
-            <Database className="w-4 h-4" /> Autonomous Database Verification Engine
-          </div>
-          <h1 className="text-2xl font-bold text-white">PostgreSQL E2E CRUD Telemetry Monitor</h1>
+          <h2 className="text-xl font-bold text-white flex items-center gap-2">
+            <Server className="w-5 h-5 text-indigo-400" /> PostgreSQL CRUD & Webhook Telemetry Monitor
+          </h2>
           <p className="text-xs text-slate-400 mt-1">
-            Tracks live Create, Read, Update, and Delete database mutations across Trade Blotter and Rules Engine tables.
+            Real-Time Database Mutation Stream & Audit Webhook Dispatcher
           </p>
         </div>
-
-        <button
-          onClick={fetchCrudLogs}
-          className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2 rounded-xl text-xs font-semibold shadow-lg transition cursor-pointer"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} /> Sync Database Logs
-        </button>
       </div>
 
-      {/* Metrics */}
-      <div className="grid grid-cols-3 gap-4">
-        <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 text-center">
-          <span className="text-xs text-slate-400 uppercase font-mono">Total DB Operations</span>
-          <p className="text-2xl font-bold text-slate-200 mt-1">{logs.length}</p>
-        </div>
-        <div className="bg-slate-900 border border-emerald-900/50 rounded-xl p-4 text-center">
-          <span className="text-xs text-emerald-400 uppercase font-mono">Successful Mutations</span>
-          <p className="text-2xl font-bold text-emerald-400 mt-1">{passedCount}</p>
-        </div>
-        <div className="bg-slate-900 border border-rose-900/50 rounded-xl p-4 text-center">
-          <span className="text-xs text-rose-400 uppercase font-mono">Mutation Failures</span>
-          <p className="text-2xl font-bold text-rose-400 mt-1">{failedCount}</p>
-        </div>
-      </div>
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+        {/* Inject Trade Mutation Form */}
+        <form onSubmit={handleCreateTrade} className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4 shadow-xl">
+          <h3 className="text-sm font-bold text-white uppercase font-mono flex items-center gap-2">
+            <Plus className="w-4 h-4 text-indigo-400" /> Inject Portfolio Trade
+          </h3>
 
-      {/* CRUD Logs Table */}
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4 shadow-xl">
-        <div className="flex items-center justify-between">
-          <h2 className="text-xs font-bold text-slate-200 uppercase tracking-wider font-mono flex items-center gap-2">
-            <Terminal className="w-4 h-4 text-indigo-400" /> PostgreSQL Live Mutation Stream
-          </h2>
-          <span className="text-[10px] font-mono text-emerald-400 flex items-center gap-1">
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span> Active 45s Polling
-          </span>
-        </div>
+          {statusMsg && (
+            <div className="p-3 bg-indigo-950/80 border border-indigo-800 rounded-xl text-xs font-mono text-indigo-300 flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" /> {statusMsg}
+            </div>
+          )}
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs text-slate-300 font-mono">
-            <thead className="bg-slate-950 text-slate-400 text-[10px] uppercase border-b border-slate-800">
-              <tr>
-                <th className="p-3">Timestamp</th>
-                <th className="p-3">Module</th>
-                <th className="p-3">Operation</th>
-                <th className="p-3">Target Primary Key</th>
-                <th className="p-3">Status</th>
-                <th className="p-3 text-right">Execution Latency</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-800/60">
-              {logs.map((log) => (
-                <tr key={log.id} className="hover:bg-slate-800/50 transition">
-                  <td className="p-3 text-slate-500">{new Date(log.timestamp).toLocaleTimeString()}</td>
-                  <td className="p-3 font-bold text-slate-200">{log.module}</td>
-                  <td className="p-3">
-                    <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                      log.operation === 'CREATE' ? 'bg-indigo-950 text-indigo-400 border border-indigo-800' :
-                      log.operation === 'READ' ? 'bg-sky-950 text-sky-400 border border-sky-800' :
-                      log.operation === 'UPDATE' ? 'bg-amber-950 text-amber-400 border border-amber-800' :
-                      'bg-rose-950 text-rose-400 border border-rose-800'
-                    }`}>
-                      {log.operation}
-                    </span>
-                  </td>
-                  <td className="p-3 text-indigo-300 font-bold">{log.targetId}</td>
-                  <td className="p-3">
-                    <span className={`px-2 py-0.5 rounded text-[10px] font-bold flex items-center gap-1 w-max ${
-                      log.status === 'PASSED' ? 'bg-emerald-950 text-emerald-400 border border-emerald-800' : 'bg-rose-950 text-rose-400 border border-rose-800'
-                    }`}>
-                      {log.status === 'PASSED' ? <CheckCircle2 className="w-3 h-3" /> : <XCircle className="w-3 h-3" />}
-                      {log.status}
-                    </span>
-                  </td>
-                  <td className="p-3 text-right text-slate-400">{log.latencyMs} ms</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <div>
+            <label className="text-xs font-mono text-slate-400 block mb-1">Counterparty</label>
+            <input
+              type="text"
+              value={counterparty}
+              onChange={(e) => setCounterparty(e.target.value)}
+              className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white font-mono"
+              required
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="text-xs font-mono text-slate-400 block mb-1">Asset Class</label>
+              <select
+                value={assetClass}
+                onChange={(e) => setAssetClass(e.target.value)}
+                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white font-mono"
+              >
+                <option value="Equities">Equities</option>
+                <option value="FX Derivatives">FX Derivatives</option>
+                <option value="Fixed Income">Fixed Income</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="text-xs font-mono text-slate-400 block mb-1">Currency</label>
+              <select
+                value={currency}
+                onChange={(e) => setCurrency(e.target.value)}
+                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white font-mono"
+              >
+                <option value="USD">USD</option>
+                <option value="EUR">EUR</option>
+                <option value="GBP">GBP</option>
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label className="text-xs font-mono text-slate-400 block mb-1">Notional Amount</label>
+            <input
+              type="number"
+              value={notional}
+              onChange={(e) => setNotional(Number(e.target.value))}
+              className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white font-mono"
+              required
+            />
+          </div>
+
+          <button
+            type="submit"
+            disabled={loading}
+            className="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-semibold py-2.5 rounded-xl text-xs flex items-center justify-center gap-2 shadow-lg transition cursor-pointer"
+          >
+            <Send className="w-3.5 h-3.5" />
+            {loading ? 'Executing Mutation...' : 'Execute Mutation & Dispatch Webhook'}
+          </button>
+        </form>
+
+        {/* Audit Log Stream */}
+        <div className="lg:col-span-2 bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4 shadow-xl">
+          <div className="flex justify-between items-center border-b border-slate-800 pb-4">
+            <h3 className="text-sm font-bold text-white uppercase tracking-wider font-mono flex items-center gap-2">
+              <Activity className="w-4 h-4 text-indigo-400" /> PostgreSQL Mutation Stream
+            </h3>
+            <button
+              onClick={fetchAuditLogs}
+              className="text-xs font-mono text-indigo-400 hover:text-indigo-300 flex items-center gap-1"
+            >
+              <RefreshCw className="w-3.5 h-3.5" /> Refresh Stream
+            </button>
+          </div>
+
+          <div className="space-y-3 font-mono text-xs">
+            {logs.length > 0 ? (
+              logs.map((log) => (
+                <div key={log.id} className="bg-slate-950 border border-slate-800 rounded-xl p-3 flex justify-between items-center">
+                  <div>
+                    <span className="text-indigo-400 font-bold">{log.id}</span>
+                    <span className="text-slate-400 ml-2">Action: {log.action}</span>
+                  </div>
+                  <span className="text-slate-500 text-[11px]">
+                    {new Date(log.timestamp || log.createdAt || Date.now()).toLocaleTimeString()}
+                  </span>
+                </div>
+              ))
+            ) : (
+              <p className="text-slate-500 italic text-center py-8">No live mutation logs recorded yet.</p>
+            )}
+          </div>
         </div>
       </div>
     </div>
