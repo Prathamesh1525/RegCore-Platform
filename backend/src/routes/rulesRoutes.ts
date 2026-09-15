@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { 
   getRules, 
+  createRule,
   evaluateCompliance, 
   evaluateSingleTrade, 
   calculateSaccr 
@@ -8,9 +9,11 @@ import {
 
 const router = Router();
 
-// Handle GET /api/v1/rules and POST /api/v1/rules
+router.options('*', (_req, res) => res.status(200).end());
+
+// Handle GET /api/v1/rules and POST /api/v1/rules (Create Rule Handler)
 router.get('/', getRules);
-router.post('/', getRules);
+router.post('/', createRule);
 
 // Evaluation and calculation endpoints
 router.get('/evaluate', evaluateCompliance);
