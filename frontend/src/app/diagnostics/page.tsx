@@ -34,7 +34,6 @@ interface DiagnosticResult {
 }
 
 export default function DiagnosticsPage() {
-  // Top-level React Hooks
   const [results, setResults] = useState<DiagnosticResult[]>([]);
   const [running, setRunning] = useState<boolean>(false);
   const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -51,7 +50,6 @@ export default function DiagnosticsPage() {
     setRunning(true);
     const testCases: DiagnosticResult[] = [];
 
-    // 1. Dynamic Auto-Discovery Step: Fetch system routes manifest
     let routesManifest: any[] = [];
     try {
       const discoveryRes = await fetch(`${API_BASE}/api/v1/telemetry/routes`, { cache: 'no-store' });
@@ -60,7 +58,6 @@ export default function DiagnosticsPage() {
         routesManifest = discoveryData.endpoints;
       }
     } catch {
-      // Fallback manifest if telemetry API is initializing
       routesManifest = [
         { name: 'Gateway Health Check', path: '/health', method: 'GET', category: 'BACKEND_API', expectedStatus: 200 },
         { name: 'SA-CCR Risk Calculation Engine', path: '/api/v1/rules/calculate-saccr', method: 'GET', category: 'BACKEND_API', expectedStatus: 200 },
@@ -72,14 +69,12 @@ export default function DiagnosticsPage() {
       ];
     }
 
-    // 2. Loop through auto-discovered endpoints
     for (let i = 0; i < routesManifest.length; i++) {
       const route = routesManifest[i];
       const reqMethod = route.method || 'GET';
       const expectedStatus = route.expectedStatus || 200;
       const startTime = performance.now();
 
-      // Contextualized headers: only send non-admin header for negative security tests
       const headers: Record<string, string> = {
         'Content-Type': 'application/json',
       };
@@ -158,7 +153,6 @@ export default function DiagnosticsPage() {
       }
     }
 
-    // 3. Static Client Synthetic Probes
     testCases.push({
       id: 'ws-probe',
       name: 'Real-time WebSocket Gateway Handshake',
@@ -189,20 +183,18 @@ export default function DiagnosticsPage() {
     runDiagnosticsSequence();
   }, []);
 
-  // Prevent SSR hydration mismatches
   if (!isClient) return null;
 
-  // Strict 403 Forbidden route guard check
   const isSuperAdmin = userRole === 'SUPER_ADMIN' || userRole === 'System_Admin';
 
   if (!isSuperAdmin) {
     return (
-      <div className="p-8 max-w-4xl mx-auto my-12 text-center space-y-4">
-        <div className="bg-rose-50 border border-rose-200 p-8 rounded-xl text-rose-800 font-mono text-sm space-y-3 shadow-xs">
-          <ShieldAlert className="w-12 h-12 text-rose-600 mx-auto" />
-          <h2 className="text-xl font-bold uppercase tracking-wider">403 Forbidden: Access Restricted</h2>
-          <p className="text-xs text-rose-700 max-w-md mx-auto">
-            The <strong>UI Diagnostics & Telemetry Suite</strong> is restricted to <strong>SUPER_ADMIN</strong> identities only.
+      <div className="min-h-screen bg-slate-50 p-8 flex items-center justify-center">
+        <div className="bg-white border border-rose-200 p-8 rounded-lg text-rose-800 font-mono text-sm max-w-md w-full text-center space-y-3 shadow-xs">
+          <ShieldAlert className="w-10 h-10 text-rose-600 mx-auto" />
+          <h2 className="text-base font-bold text-slate-900 uppercase tracking-wider">403 Forbidden: Access Restricted</h2>
+          <p className="text-xs text-slate-600">
+            The UI Diagnostics & Telemetry Suite is restricted to SUPER_ADMIN identities only.
           </p>
         </div>
       </div>
@@ -213,57 +205,58 @@ export default function DiagnosticsPage() {
   const brokenCount = results.filter((r) => r.status === 'FAIL').length;
 
   return (
-    <div className="p-6 md:p-8 space-y-6 max-w-7xl mx-auto w-full">
-      {/* Top Header Controls */}
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 bg-white border border-slate-200 rounded-xl p-6 shadow-xs">
+    <div className="min-h-screen bg-slate-50 text-slate-800 p-6 md:p-8 space-y-6">
+      
+      {/* Top Header Card */}
+      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 bg-white border border-slate-200 rounded-lg p-5 shadow-xs">
         <div>
-          <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
-            <Zap className="w-5 h-5 text-blue-600" /> Auto-Discovered System Diagnostics & Telemetry Bot
+          <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
+            <Zap className="w-4 h-4 text-blue-600" /> Dynamic Telemetry & Diagnostic Suite
           </h2>
-          <p className="text-xs text-slate-500 mt-1">
-            Dynamic Route Discovery Engine: Automatically Probes API Endpoints & RBAC Gates Across Deployments
+          <p className="text-xs text-slate-500 mt-0.5 font-mono">
+            Automated API Route Probing • RBAC Security Verification • Real-Time Latency Auditing
           </p>
         </div>
         <button
           onClick={runDiagnosticsSequence}
           disabled={running}
-          className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-xs font-semibold shadow-xs transition cursor-pointer"
+          className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded text-xs font-semibold shadow-xs transition cursor-pointer"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${running ? 'animate-spin' : ''}`} />
-          {running ? 'Scanning Endpoints...' : 'Run Diagnostics Now'}
+          {running ? 'Scanning...' : 'Run Diagnostics'}
         </button>
       </div>
 
-      {/* Metrics Summary */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-2 shadow-xs">
-          <span className="text-xs font-mono text-slate-500 uppercase">Total Monitored Modules</span>
-          <div className="text-3xl font-bold font-mono text-slate-900">{results.length}</div>
+      {/* Metrics Row */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 font-mono">
+        <div className="bg-white border border-slate-200 rounded-lg p-5 space-y-1 shadow-xs">
+          <span className="text-[10px] text-slate-500 uppercase tracking-wider font-bold">Monitored Modules</span>
+          <div className="text-2xl font-bold text-slate-900 font-mono-nums">{results.length}</div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-2 shadow-xs">
-          <span className="text-xs font-mono text-emerald-600 uppercase">Operational (Green)</span>
-          <div className="text-3xl font-bold font-mono text-emerald-600">{operationalCount}</div>
+        <div className="bg-white border border-slate-200 rounded-lg p-5 space-y-1 shadow-xs">
+          <span className="text-[10px] text-emerald-600 uppercase tracking-wider font-bold">Operational Status</span>
+          <div className="text-2xl font-bold text-emerald-600 font-mono-nums">{operationalCount}</div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-2 shadow-xs">
-          <span className="text-xs font-mono text-rose-600 uppercase">Broken (Red)</span>
-          <div className="text-3xl font-bold font-mono text-rose-600">{brokenCount}</div>
+        <div className="bg-white border border-slate-200 rounded-lg p-5 space-y-1 shadow-xs">
+          <span className="text-[10px] text-rose-600 uppercase tracking-wider font-bold">Exceptions Detected</span>
+          <div className="text-2xl font-bold text-rose-600 font-mono-nums">{brokenCount}</div>
         </div>
       </div>
 
-      {/* Test Execution List */}
-      <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4 shadow-xs">
-        <div className="flex justify-between items-center border-b border-slate-200 pb-4">
-          <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider font-mono flex items-center gap-2">
+      {/* Live Test List */}
+      <div className="bg-white border border-slate-200 rounded-lg p-5 space-y-4 shadow-xs">
+        <div className="flex justify-between items-center border-b border-slate-200 pb-3">
+          <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider font-mono flex items-center gap-2">
             <Terminal className="w-4 h-4 text-blue-600" /> Live Dynamic Test Sequence
           </h3>
-          <span className="text-[10px] font-mono bg-blue-50 text-blue-700 px-2.5 py-1 rounded-full border border-blue-200 font-bold">
+          <span className="text-[10px] font-mono bg-blue-50 text-blue-700 px-2.5 py-0.5 rounded border border-blue-200 font-bold">
             Auto-Discovery Active
           </span>
         </div>
 
-        <div className="space-y-3">
+        <div className="space-y-2.5">
           {results.map((test) => {
             const isExpanded = expandedId === test.id;
             const isPass = test.status === 'PASS';
@@ -271,45 +264,45 @@ export default function DiagnosticsPage() {
             return (
               <div
                 key={test.id}
-                className={`border rounded-lg transition ${
+                className={`border rounded transition ${
                   isPass ? 'border-slate-200 bg-slate-50/50' : 'border-rose-200 bg-rose-50/30'
                 }`}
               >
                 <div
                   onClick={() => setExpandedId(isExpanded ? null : test.id)}
-                  className="p-4 flex flex-col md:flex-row justify-between items-start md:items-center gap-3 cursor-pointer hover:bg-slate-100/60 transition rounded-lg"
+                  className="p-3.5 flex flex-col md:flex-row justify-between items-start md:items-center gap-3 cursor-pointer hover:bg-slate-100/60 transition"
                 >
                   <div className="flex items-start gap-3">
                     {isPass ? (
-                      <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
                     ) : (
-                      <XCircle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
+                      <XCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
                     )}
                     <div>
                       <div className="flex items-center gap-2">
-                        <span className="text-xs font-bold text-slate-900">{test.name}</span>
-                        <span className="text-[9px] font-mono px-2 py-0.5 bg-slate-200 text-slate-700 rounded font-semibold">
+                        <span className="text-xs font-bold text-slate-900 font-sans">{test.name}</span>
+                        <span className="text-[9px] font-mono px-1.5 py-0.5 bg-slate-200 text-slate-700 rounded font-semibold">
                           {test.category}
                         </span>
                       </div>
-                      <p className={`text-xs font-mono mt-1 ${isPass ? 'text-slate-600' : 'text-rose-700 font-semibold'}`}>
+                      <p className={`text-xs font-mono mt-0.5 ${isPass ? 'text-slate-600' : 'text-rose-700 font-semibold'}`}>
                         {test.details}
                       </p>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-3 self-end md:self-center">
-                    <span className="text-xs font-mono text-slate-500">{test.latencyMs} ms</span>
-                    <button className="text-xs font-mono text-blue-600 hover:text-blue-800 flex items-center gap-1 font-semibold">
-                      {isExpanded ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
-                      {isPass ? 'View Payload' : 'Inspect Error Logs'}
+                  <div className="flex items-center gap-3 self-end md:self-center font-mono">
+                    <span className="text-xs text-slate-500 font-mono-nums">{test.latencyMs} ms</span>
+                    <button className="text-xs text-blue-600 hover:text-blue-800 flex items-center gap-1 font-semibold">
+                      {isExpanded ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+                      {isPass ? 'Payload' : 'Error Log'}
                     </button>
                   </div>
                 </div>
 
-                {/* Error Log & Stack Trace Drawer */}
+                {/* Drawer */}
                 {isExpanded && (
-                  <div className="px-4 pb-4 border-t border-slate-200 pt-3 space-y-3 bg-white rounded-b-lg">
+                  <div className="px-4 pb-4 border-t border-slate-200 pt-3 space-y-3 bg-white">
                     <div className="text-[11px] font-mono text-slate-600 flex items-center gap-2">
                       <Code className="w-3.5 h-3.5 text-blue-600" /> Target Endpoint: <span className="text-blue-700 font-bold">{test.endpoint}</span>
                     </div>
@@ -319,7 +312,7 @@ export default function DiagnosticsPage() {
                         <div className="flex items-center gap-1 text-[10px] font-mono text-rose-700 uppercase font-bold">
                           <Bug className="w-3.5 h-3.5" /> Exception Telemetry & Error Message
                         </div>
-                        <pre className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-[10px] font-mono text-rose-800 overflow-x-auto whitespace-pre-wrap">
+                        <pre className="p-3 bg-rose-50 border border-rose-200 rounded text-[10px] font-mono text-rose-800 overflow-x-auto whitespace-pre-wrap">
                           {test.errorLog.message}
                           {test.errorLog.stack ? `\n\nStack Trace:\n${test.errorLog.stack}` : ''}
                         </pre>
@@ -328,8 +321,8 @@ export default function DiagnosticsPage() {
 
                     {test.rawPayload && (
                       <div className="space-y-1">
-                        <span className="text-[10px] font-mono text-slate-600 uppercase font-bold">Raw Telemetry Response Payload</span>
-                        <pre className="p-3 bg-slate-900 border border-slate-800 rounded-lg text-[10px] font-mono text-emerald-400 overflow-x-auto max-h-60">
+                        <span className="text-[10px] font-mono text-slate-600 uppercase font-bold">Raw Response Payload</span>
+                        <pre className="p-3 bg-slate-900 border border-slate-800 rounded text-[10px] font-mono text-emerald-400 overflow-x-auto max-h-60">
                           {JSON.stringify(test.rawPayload, null, 2)}
                         </pre>
                       </div>
