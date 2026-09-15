@@ -1,9 +1,10 @@
 import { Router } from 'express';
-import { getCellDrillDown } from '../controllers/drilldownController.js';
+import { getCorepCellDetails } from '../controllers/drilldownController.js';
 
 const router = Router();
 
-router.get('/:cellId', getCellDrillDown);
-router.get('/', getCellDrillDown);
+router.options('/cell', (_req, res) => res.status(200).end());
+router.get('/cell', getCorepCellDetails);
+router.get('/', getCorepCellDetails);
 
 export default router;
