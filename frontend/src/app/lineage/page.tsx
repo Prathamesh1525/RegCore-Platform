@@ -1,21 +1,16 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   Database, 
-  GitCommit, 
-  Cpu, 
-  Calculator, 
-  Vault, 
   RefreshCw, 
   Search, 
-  CheckCircle2, 
   ArrowRight,
-  Sliders,
   Info,
-  Server,
   Layers
 } from 'lucide-react';
+
+const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL || 'https://regcore-platform.onrender.com';
 
 interface NodeMetadata {
   id: string;
@@ -29,75 +24,53 @@ interface NodeMetadata {
   details: string;
 }
 
-const LINEAGE_NODES: NodeMetadata[] = [
-  {
-    id: 'node-1',
-    name: 'Trade Ingestion Feed',
-    type: 'DATA_SOURCE',
-    format: 'FPML / FIX 5.0',
-    protocol: 'Kafka (Topic: trade-exec-v1)',
-    latency: '1.2ms',
-    recordsProcessed: '1,420,950',
-    status: 'ONLINE',
-    details: 'Real-time trade stream ingestion from front-office OMS execution systems.'
-  },
-  {
-    id: 'node-2',
-    name: 'Extract & Validate',
-    type: 'ETL_PROCESSOR',
-    format: 'JSON Schema v4',
-    protocol: 'gRPC Internal Pipeline',
-    latency: '4.8ms',
-    recordsProcessed: '1,420,912',
-    status: 'PROCESSING',
-    details: 'Schema validation, counterparty LEI verification, and mapping checks.'
-  },
-  {
-    id: 'node-3',
-    name: 'RWA Rules Processor',
-    type: 'RISK_ENGINE',
-    format: 'Basel III SA-CCR',
-    protocol: 'Prisma / PostgreSQL Pool',
-    latency: '14.2ms',
-    recordsProcessed: '1,420,912',
-    status: 'SYNCED',
-    details: 'Calculates Add-on factors, Netting sets, and Exposure at Default (EAD).'
-  },
-  {
-    id: 'node-4',
-    name: 'Calculate Capital Ratio',
-    type: 'CALC_ENGINE',
-    format: 'COREP C 07.00 Logic',
-    protocol: 'In-Memory Matrix Calc',
-    latency: '8.1ms',
-    recordsProcessed: '4,850 Cells',
-    status: 'SYNCED',
-    details: 'Applies risk weight percentages per counterparty rating bucket.'
-  },
-  {
-    id: 'node-5',
-    name: 'EBA COREP Reporting Vault',
-    type: 'OUTPUT_VAULT',
-    format: 'XBRL / XML Taxonomy v3.2',
-    protocol: 'Encrypted S3 Audit Sink',
-    latency: '2.4ms',
-    recordsProcessed: 'Finalized Package',
-    status: 'ONLINE',
-    details: 'Regulatory submission package sealed with cryptographic SHA-256 hash.'
-  }
-];
-
 export default function DataLineagePage() {
-  const [selectedNode, setSelectedNode] = useState<NodeMetadata>(LINEAGE_NODES[0]);
-  const [syncing, setSyncing] = useState(false);
+  const [nodes, setNodes] = useState<NodeMetadata[]>([]);
+  const [selectedNode, setSelectedNode] = useState<NodeMetadata | null>(null);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [syncing, setSyncing] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState('');
 
-  const handleSync = () => {
+  const fetchLiveLineage = async () => {
     setSyncing(true);
-    setTimeout(() => setSyncing(false), 800);
+    try {
+      const storedRole = typeof window !== 'undefined' ? localStorage.getItem('user_role') || 'SUPER_ADMIN' : 'SUPER_ADMIN';
+      const storedToken = typeof window !== 'undefined' ? localStorage.getItem('auth_token') || '' : '';
+
+      const res = await fetch(`${API_BASE}/api/v1/lineage`, {
+        method: 'GET',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-user-role': storedRole,
+          'X-User-Role': storedRole,
+          'x-user-identity': storedRole,
+          ...(storedToken ? { Authorization: `Bearer ${storedToken}` } : {})
+        },
+      });
+
+      const data = await res.json();
+      if (res.ok && data.success && Array.isArray(data.nodes)) {
+        setNodes(data.nodes);
+        if (!selectedNode) {
+          setSelectedNode(data.nodes[0]);
+        } else {
+          const updated = data.nodes.find((n: NodeMetadata) => n.id === selectedNode.id);
+          if (updated) setSelectedNode(updated);
+        }
+      }
+    } catch (err) {
+      console.error('Failed to fetch live lineage data:', err);
+    } finally {
+      setLoading(false);
+      setSyncing(false);
+    }
   };
 
-  const filteredNodes = LINEAGE_NODES.filter(node => 
+  useEffect(() => {
+    fetchLiveLineage();
+  }, []);
+
+  const filteredNodes = nodes.filter(node => 
     node.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
     node.type.toLowerCase().includes(searchQuery.toLowerCase())
   );
@@ -129,7 +102,7 @@ export default function DataLineagePage() {
           </div>
 
           <button
-            onClick={handleSync}
+            onClick={fetchLiveLineage}
             disabled={syncing}
             className="flex items-center gap-1.5 bg-blue-600 hover:bg-blue-700 text-white px-3 py-1.5 rounded text-xs font-semibold shadow-xs transition cursor-pointer"
           >
@@ -153,61 +126,66 @@ export default function DataLineagePage() {
               </span>
             </div>
             <span className="text-[10px] font-mono text-emerald-600 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded font-semibold">
-              LIVE PIPELINE ACTIVE
+              LIVE POSTGRESQL AGGREGATION ACTIVE
             </span>
           </div>
 
           {/* Interactive Flow Graph Diagram */}
           <div className="my-auto py-8">
-            <div className="flex flex-col lg:flex-row items-center justify-between gap-4 relative">
-              
-              {filteredNodes.map((node, index) => {
-                const isSelected = selectedNode.id === node.id;
-                return (
-                  <React.Fragment key={node.id}>
-                    {/* Node Component */}
-                    <div
-                      onClick={() => setSelectedNode(node)}
-                      className={`cursor-pointer transition-all duration-200 p-4 rounded-lg border w-full lg:w-48 text-left space-y-2 relative bg-white ${
-                        isSelected
-                          ? 'border-blue-600 ring-2 ring-blue-500/20 shadow-md transform -translate-y-1'
-                          : 'border-slate-200 hover:border-slate-300 shadow-xs'
-                      }`}
-                    >
-                      <div className="flex justify-between items-center">
-                        <span className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 uppercase border border-slate-200">
-                          {node.type.replace('_', ' ')}
-                        </span>
-                        <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+            {loading ? (
+              <div className="flex justify-center items-center py-20 font-mono text-xs text-slate-500">
+                <RefreshCw className="w-5 h-5 animate-spin text-blue-600 mr-2" />
+                Aggregating PostgreSQL Telemetry DAG...
+              </div>
+            ) : (
+              <div className="flex flex-col lg:flex-row items-center justify-between gap-4 relative">
+                {filteredNodes.map((node, index) => {
+                  const isSelected = selectedNode?.id === node.id;
+                  return (
+                    <React.Fragment key={node.id}>
+                      {/* Node Component */}
+                      <div
+                        onClick={() => setSelectedNode(node)}
+                        className={`cursor-pointer transition-all duration-200 p-4 rounded-lg border w-full lg:w-48 text-left space-y-2 relative bg-white ${
+                          isSelected
+                            ? 'border-blue-600 ring-2 ring-blue-500/20 shadow-md transform -translate-y-1'
+                            : 'border-slate-200 hover:border-slate-300 shadow-xs'
+                        }`}
+                      >
+                        <div className="flex justify-between items-center">
+                          <span className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 uppercase border border-slate-200">
+                            {node.type.replace('_', ' ')}
+                          </span>
+                          <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                        </div>
+
+                        <h3 className="text-xs font-bold text-slate-900 leading-tight">
+                          {node.name}
+                        </h3>
+
+                        <div className="text-[10px] font-mono text-slate-500 pt-1 border-t border-slate-100 flex justify-between">
+                          <span>Latency</span>
+                          <span className="text-blue-600 font-bold font-mono-nums">{node.latency}</span>
+                        </div>
                       </div>
 
-                      <h3 className="text-xs font-bold text-slate-900 leading-tight">
-                        {node.name}
-                      </h3>
-
-                      <div className="text-[10px] font-mono text-slate-500 pt-1 border-t border-slate-100 flex justify-between">
-                        <span>Latency</span>
-                        <span className="text-blue-600 font-bold font-mono-nums">{node.latency}</span>
-                      </div>
-                    </div>
-
-                    {/* Connecting Directed Arrow */}
-                    {index < filteredNodes.length - 1 && (
-                      <div className="hidden lg:flex items-center text-slate-300">
-                        <ArrowRight className="w-5 h-5 text-blue-500" />
-                      </div>
-                    )}
-                  </React.Fragment>
-                );
-              })}
-
-            </div>
+                      {/* Connecting Directed Arrow */}
+                      {index < filteredNodes.length - 1 && (
+                        <div className="hidden lg:flex items-center text-slate-300">
+                          <ArrowRight className="w-5 h-5 text-blue-500" />
+                        </div>
+                      )}
+                    </React.Fragment>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           {/* Canvas Footer Bar */}
           <div className="border-t border-slate-100 pt-3 flex justify-between items-center text-[10px] font-mono text-slate-500">
-            <span>Graph Renderer: AxiomSL DAG Engine</span>
-            <span>Active Nodes: {LINEAGE_NODES.length} Total</span>
+            <span>Graph Renderer: AxiomSL Live DAG Engine</span>
+            <span>Active Nodes: {nodes.length} Total</span>
           </div>
         </div>
 
@@ -217,52 +195,60 @@ export default function DataLineagePage() {
             <h3 className="text-xs font-bold text-slate-900 font-mono uppercase tracking-wider flex items-center gap-1.5">
               <Info className="w-4 h-4 text-blue-600" /> Node Inspector
             </h3>
-            <span className="text-[10px] font-mono px-2 py-0.5 bg-blue-50 text-blue-700 font-bold rounded border border-blue-200">
-              {selectedNode.status}
-            </span>
+            {selectedNode && (
+              <span className="text-[10px] font-mono px-2 py-0.5 bg-blue-50 text-blue-700 font-bold rounded border border-blue-200">
+                {selectedNode.status}
+              </span>
+            )}
           </div>
 
-          <div className="space-y-4 font-mono text-xs">
-            <div>
-              <span className="text-[10px] text-slate-400 uppercase tracking-wider">Node Name</span>
-              <p className="font-bold text-slate-900 text-sm font-sans mt-0.5">{selectedNode.name}</p>
-            </div>
-
-            <div>
-              <span className="text-[10px] text-slate-400 uppercase tracking-wider">Node Category</span>
-              <p className="text-slate-700 mt-0.5">{selectedNode.type}</p>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3 bg-slate-50 border border-slate-200 p-3 rounded">
+          {selectedNode ? (
+            <div className="space-y-4 font-mono text-xs">
               <div>
-                <span className="text-[9px] text-slate-400 uppercase">Data Format</span>
-                <p className="text-xs font-bold text-blue-600 mt-0.5">{selectedNode.format}</p>
+                <span className="text-[10px] text-slate-400 uppercase tracking-wider">Node Name</span>
+                <p className="font-bold text-slate-900 text-sm font-sans mt-0.5">{selectedNode.name}</p>
               </div>
+
               <div>
-                <span className="text-[9px] text-slate-400 uppercase">Latency</span>
-                <p className="text-xs font-bold text-emerald-600 mt-0.5 font-mono-nums">{selectedNode.latency}</p>
+                <span className="text-[10px] text-slate-400 uppercase tracking-wider">Node Category</span>
+                <p className="text-slate-700 mt-0.5">{selectedNode.type}</p>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 bg-slate-50 border border-slate-200 p-3 rounded">
+                <div>
+                  <span className="text-[9px] text-slate-400 uppercase">Data Format</span>
+                  <p className="text-xs font-bold text-blue-600 mt-0.5">{selectedNode.format}</p>
+                </div>
+                <div>
+                  <span className="text-[9px] text-slate-400 uppercase">Latency</span>
+                  <p className="text-xs font-bold text-emerald-600 mt-0.5 font-mono-nums">{selectedNode.latency}</p>
+                </div>
+              </div>
+
+              <div>
+                <span className="text-[10px] text-slate-400 uppercase tracking-wider">Protocol / Transport</span>
+                <p className="text-slate-700 text-[11px] mt-0.5 bg-slate-100 border border-slate-200 p-2 rounded">
+                  {selectedNode.protocol}
+                </p>
+              </div>
+
+              <div>
+                <span className="text-[10px] text-slate-400 uppercase tracking-wider">Volume / Throughput</span>
+                <p className="text-slate-900 font-bold font-mono-nums mt-0.5">{selectedNode.recordsProcessed}</p>
+              </div>
+
+              <div>
+                <span className="text-[10px] text-slate-400 uppercase tracking-wider">Audit Description</span>
+                <p className="text-slate-600 font-sans text-xs mt-1 leading-relaxed bg-slate-50 p-2.5 rounded border border-slate-200">
+                  {selectedNode.details}
+                </p>
               </div>
             </div>
-
-            <div>
-              <span className="text-[10px] text-slate-400 uppercase tracking-wider">Protocol / Transport</span>
-              <p className="text-slate-700 text-[11px] mt-0.5 bg-slate-100 border border-slate-200 p-2 rounded">
-                {selectedNode.protocol}
-              </p>
+          ) : (
+            <div className="text-xs text-slate-400 font-mono py-12 text-center">
+              Select a node to inspect telemetry details.
             </div>
-
-            <div>
-              <span className="text-[10px] text-slate-400 uppercase tracking-wider">Volume / Throughput</span>
-              <p className="text-slate-900 font-bold font-mono-nums mt-0.5">{selectedNode.recordsProcessed}</p>
-            </div>
-
-            <div>
-              <span className="text-[10px] text-slate-400 uppercase tracking-wider">Audit Description</span>
-              <p className="text-slate-600 font-sans text-xs mt-1 leading-relaxed bg-slate-50 p-2.5 rounded border border-slate-200">
-                {selectedNode.details}
-              </p>
-            </div>
-          </div>
+          )}
         </div>
 
       </div>
