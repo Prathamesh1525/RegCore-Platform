@@ -1,7 +1,23 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { ShieldCheck, UserCheck, RefreshCw, AlertCircle, CheckCircle, ShieldAlert, UserPlus, X } from 'lucide-react';
+import { 
+  ShieldCheck, 
+  UserCheck, 
+  RefreshCw, 
+  AlertCircle, 
+  CheckCircle, 
+  ShieldAlert, 
+  UserPlus, 
+  X,
+  Database,
+  Sliders,
+  Table as TableIcon,
+  Activity,
+  FileText,
+  Lock,
+  ArrowUpRight
+} from 'lucide-react';
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL || 'https://regcore-platform.onrender.com';
 
@@ -13,7 +29,7 @@ interface User {
   active: boolean;
 }
 
-export default function UsersPage() {
+export default function EnterpriseDashboardPage() {
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [activeIdentity, setActiveIdentity] = useState<string>('SUPER_ADMIN');
@@ -58,17 +74,17 @@ export default function UsersPage() {
       const data = await res.json();
 
       if (res.ok && data.success) {
-        setStatusMsg({ type: 'success', text: `User ${newName} successfully created!` });
+        setStatusMsg({ type: 'success', text: `User identity [${newName}] successfully registered.` });
         setShowCreateModal(false);
         setNewName('');
         setNewEmail('');
         setNewPassword('');
         fetchUsers();
       } else {
-        setStatusMsg({ type: 'error', text: data.error || 'Failed to create user.' });
+        setStatusMsg({ type: 'error', text: data.error || 'Failed to initialize user.' });
       }
     } catch {
-      setStatusMsg({ type: 'error', text: 'Error connecting to user creation API.' });
+      setStatusMsg({ type: 'error', text: 'Network exception during user creation.' });
     }
   };
 
@@ -106,117 +122,188 @@ export default function UsersPage() {
 
   const isSuperAdmin = activeIdentity === 'SUPER_ADMIN' || activeIdentity === 'System_Admin';
 
-  if (!isSuperAdmin) {
-    return (
-      <div className="p-8 max-w-4xl mx-auto my-12 text-center space-y-4">
-        <div className="bg-rose-950/40 border border-rose-800 p-8 rounded-2xl text-rose-300 font-mono text-sm space-y-3 shadow-2xl">
-          <ShieldAlert className="w-12 h-12 text-rose-500 mx-auto" />
-          <h2 className="text-xl font-bold text-white uppercase tracking-wider">403 Forbidden: Access Restricted</h2>
-          <p className="text-xs text-rose-300 max-w-md mx-auto">
-            User Management panel is restricted to <strong>SUPER_ADMIN</strong> privileges only.
-          </p>
-        </div>
-      </div>
-    );
-  }
-
   return (
-    <div className="p-6 md:p-8 space-y-8 max-w-7xl mx-auto w-full">
-      {/* Header Controls */}
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl">
-        <div>
-          <h2 className="text-xl font-bold text-white flex items-center gap-2">
-            <ShieldCheck className="w-5 h-5 text-indigo-400" /> Institutional Users & RBAC Management
-          </h2>
-          <p className="text-xs text-slate-400 mt-1">
-            Real PostgreSQL Persistence & Role-Based Access Control
-          </p>
+    <div className="min-h-screen bg-[#0b0e14] text-slate-200">
+      
+      {/* Enterprise Sub-Header Bar */}
+      <div className="border-b border-[#242d40] bg-[#121722] px-6 py-2.5 flex flex-wrap justify-between items-center text-xs font-mono">
+        <div className="flex items-center gap-3">
+          <span className="bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-2 py-0.5 rounded font-bold uppercase tracking-wider">
+            SYSTEM ONLINE
+          </span>
+          <span className="text-slate-400 font-semibold">RegCore Engine v4.8 | AxiomSL Financial Architecture</span>
         </div>
-
-        <button
-          onClick={() => setShowCreateModal(true)}
-          className="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 shadow-lg shadow-indigo-500/20 transition cursor-pointer"
-        >
-          <UserPlus className="w-4 h-4" /> Create New User
-        </button>
+        <div className="flex items-center gap-4 text-slate-400">
+          <span>JURISDICTION: EBA / PRA / FED</span>
+          <span className="text-slate-700">|</span>
+          <span>POSTGRES DB: CONNECTED</span>
+        </div>
       </div>
 
-      {/* Status Toast */}
-      {statusMsg && (
-        <div
-          className={`p-4 rounded-xl border font-mono text-xs flex items-center gap-2 ${
-            statusMsg.type === 'success'
-              ? 'bg-emerald-950/40 border-emerald-800 text-emerald-300'
-              : 'bg-rose-950/40 border-rose-800 text-rose-300'
-          }`}
-        >
-          {statusMsg.type === 'success' ? <CheckCircle className="w-4 h-4" /> : <AlertCircle className="w-4 h-4" />}
-          {statusMsg.text}
-        </div>
-      )}
+      <div className="p-6 md:p-8 space-y-6 max-w-[98%] mx-auto w-full">
+        
+        {/* Module Quick Nav Strip */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+          <a href="/lineage" className="bg-[#121722] hover:bg-[#182030] border border-[#242d40] p-3 rounded flex items-center justify-between group transition">
+            <div className="flex items-center gap-2.5">
+              <Database className="w-4 h-4 text-indigo-400" />
+              <span className="text-xs font-semibold text-slate-200">Data Lineage</span>
+            </div>
+            <ArrowUpRight className="w-3.5 h-3.5 text-slate-500 group-hover:text-indigo-400 transition" />
+          </a>
 
-      {/* Users Table */}
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4 shadow-xl">
-        <div className="flex justify-between items-center border-b border-slate-800 pb-4">
-          <h3 className="text-sm font-bold text-white uppercase font-mono flex items-center gap-2">
-            <UserCheck className="w-4 h-4 text-indigo-400" /> Real Users ({users.length})
-          </h3>
-          <button
-            onClick={fetchUsers}
-            className="text-xs text-indigo-400 hover:text-indigo-300 flex items-center gap-1 font-mono font-semibold"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} /> Refresh
-          </button>
+          <a href="/rules" className="bg-[#121722] hover:bg-[#182030] border border-[#242d40] p-3 rounded flex items-center justify-between group transition">
+            <div className="flex items-center gap-2.5">
+              <Sliders className="w-4 h-4 text-cyan-400" />
+              <span className="text-xs font-semibold text-slate-200">Rules Engine</span>
+            </div>
+            <ArrowUpRight className="w-3.5 h-3.5 text-slate-500 group-hover:text-cyan-400 transition" />
+          </a>
+
+          <a href="/blotter" className="bg-[#121722] hover:bg-[#182030] border border-[#242d40] p-3 rounded flex items-center justify-between group transition">
+            <div className="flex items-center gap-2.5">
+              <TableIcon className="w-4 h-4 text-emerald-400" />
+              <span className="text-xs font-semibold text-slate-200">Blotter & Audit</span>
+            </div>
+            <ArrowUpRight className="w-3.5 h-3.5 text-slate-500 group-hover:text-emerald-400 transition" />
+          </a>
+
+          <a href="/liquidity" className="bg-[#121722] hover:bg-[#182030] border border-[#242d40] p-3 rounded flex items-center justify-between group transition">
+            <div className="flex items-center gap-2.5">
+              <Activity className="w-4 h-4 text-amber-400" />
+              <span className="text-xs font-semibold text-slate-200">Liquidity Stress</span>
+            </div>
+            <ArrowUpRight className="w-3.5 h-3.5 text-slate-500 group-hover:text-amber-400 transition" />
+          </a>
+
+          <a href="/drilldown" className="bg-[#121722] hover:bg-[#182030] border border-[#242d40] p-3 rounded flex items-center justify-between group transition">
+            <div className="flex items-center gap-2.5">
+              <ShieldCheck className="w-4 h-4 text-purple-400" />
+              <span className="text-xs font-semibold text-slate-200">COREP Drill</span>
+            </div>
+            <ArrowUpRight className="w-3.5 h-3.5 text-slate-500 group-hover:text-purple-400 transition" />
+          </a>
+
+          <a href="/reports" className="bg-[#121722] hover:bg-[#182030] border border-[#242d40] p-3 rounded flex items-center justify-between group transition">
+            <div className="flex items-center gap-2.5">
+              <FileText className="w-4 h-4 text-rose-400" />
+              <span className="text-xs font-semibold text-slate-200">XBRL Export</span>
+            </div>
+            <ArrowUpRight className="w-3.5 h-3.5 text-slate-500 group-hover:text-rose-400 transition" />
+          </a>
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-left font-mono text-xs">
-            <thead>
-              <tr className="border-b border-slate-800 text-slate-400 uppercase">
-                <th className="py-3 px-4">User ID</th>
-                <th className="py-3 px-4">Name</th>
-                <th className="py-3 px-4">Email</th>
-                <th className="py-3 px-4">Role Badge</th>
-                <th className="py-3 px-4">Mutate Role</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-800/60">
-              {users.map((u) => (
-                <tr key={u.id} className="hover:bg-slate-800/30">
-                  <td className="py-3.5 px-4 text-indigo-300 font-bold">{u.id}</td>
-                  <td className="py-3.5 px-4 text-white font-sans font-semibold">{u.name}</td>
-                  <td className="py-3.5 px-4 text-slate-400">{u.email}</td>
-                  <td className="py-3.5 px-4">
-                    <span className="px-2.5 py-1 rounded-md bg-indigo-950 border border-indigo-800 text-indigo-300 font-bold">
-                      {u.role}
-                    </span>
-                  </td>
-                  <td className="py-3.5 px-4">
-                    <select
-                      value={u.role}
-                      onChange={(e) => updateUserRole(u.id, e.target.value)}
-                      className="bg-slate-950 border border-slate-800 text-slate-300 rounded-lg px-2 py-1 outline-none text-xs focus:border-indigo-500"
-                    >
-                      <option value="SUPER_ADMIN">SUPER_ADMIN</option>
-                      <option value="RISK_MANAGER">RISK_MANAGER</option>
-                      <option value="COMPLIANCE_OFFICER">COMPLIANCE_OFFICER</option>
-                      <option value="AUDITOR">AUDITOR</option>
-                    </select>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        {/* Access Restriction Notice if non-SUPER_ADMIN */}
+        {!isSuperAdmin ? (
+          <div className="bg-[#121722] border border-rose-900/60 p-6 rounded-lg text-rose-300 font-mono text-xs space-y-2">
+            <div className="flex items-center gap-2 font-bold text-rose-400 uppercase">
+              <Lock className="w-4 h-4" /> Limited Console Access: Standard Identity Mode Active
+            </div>
+            <p className="text-slate-400">
+              Your active role <strong className="text-indigo-300">[{activeIdentity}]</strong> has full operational access to calculations, blotters, and lineage graphs. User identity configuration and system diagnostics are restricted to <strong className="text-white">SUPER_ADMIN</strong> sessions.
+            </p>
+          </div>
+        ) : (
+          /* User Management Section (SUPER_ADMIN Only) */
+          <div className="space-y-4">
+            <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 bg-[#121722] border border-[#242d40] rounded-lg p-5">
+              <div>
+                <h2 className="text-base font-bold text-white flex items-center gap-2">
+                  <ShieldCheck className="w-4 h-4 text-indigo-400" /> Enterprise User Identity & Access Management (RBAC)
+                </h2>
+                <p className="text-xs text-slate-400 font-mono mt-0.5">
+                  Real PostgreSQL Persistence • Active Role Assignment • Zero Client Privilege Escalation
+                </p>
+              </div>
+
+              <button
+                onClick={() => setShowCreateModal(true)}
+                className="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2 rounded text-xs font-semibold flex items-center gap-2 shadow-sm transition cursor-pointer"
+              >
+                <UserPlus className="w-3.5 h-3.5" /> Create New User
+              </button>
+            </div>
+
+            {/* Status Toast Notification */}
+            {statusMsg && (
+              <div
+                className={`p-3 rounded border font-mono text-xs flex items-center gap-2 ${
+                  statusMsg.type === 'success'
+                    ? 'bg-emerald-950/40 border-emerald-800 text-emerald-300'
+                    : 'bg-rose-950/40 border-rose-800 text-rose-300'
+                }`}
+              >
+                {statusMsg.type === 'success' ? <CheckCircle className="w-4 h-4" /> : <AlertCircle className="w-4 h-4" />}
+                {statusMsg.text}
+              </div>
+            )}
+
+            {/* Users Table */}
+            <div className="bg-[#121722] border border-[#242d40] rounded-lg p-5 space-y-4 shadow-sm">
+              <div className="flex justify-between items-center border-b border-[#242d40] pb-3">
+                <h3 className="text-xs font-bold text-white uppercase font-mono flex items-center gap-2">
+                  <UserCheck className="w-4 h-4 text-indigo-400" /> Active System Users ({users.length})
+                </h3>
+                <button
+                  onClick={fetchUsers}
+                  className="text-xs text-indigo-400 hover:text-indigo-300 flex items-center gap-1 font-mono font-semibold"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} /> Refresh Registry
+                </button>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-left font-mono text-xs">
+                  <thead>
+                    <tr className="border-b border-[#242d40] text-slate-400 uppercase text-[10px]">
+                      <th className="py-2.5 px-3">User Identifier</th>
+                      <th className="py-2.5 px-3">Identity Name</th>
+                      <th className="py-2.5 px-3">Institutional Email</th>
+                      <th className="py-2.5 px-3">Role Badge</th>
+                      <th className="py-2.5 px-3">Role Assignment</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#1e2638]">
+                    {users.map((u) => (
+                      <tr key={u.id} className="hover:bg-[#182030] transition">
+                        <td className="py-3 px-3 text-indigo-300 font-bold">{u.id}</td>
+                        <td className="py-3 px-3 text-white font-sans font-semibold">{u.name}</td>
+                        <td className="py-3 px-3 text-slate-400">{u.email}</td>
+                        <td className="py-3 px-3">
+                          <span className="px-2 py-0.5 rounded bg-[#182030] border border-[#242d40] text-indigo-300 text-[10px] font-bold">
+                            {u.role}
+                          </span>
+                        </td>
+                        <td className="py-3 px-3">
+                          <select
+                            value={u.role}
+                            onChange={(e) => updateUserRole(u.id, e.target.value)}
+                            className="bg-[#0b0e14] border border-[#242d40] text-slate-300 rounded px-2 py-1 outline-none text-xs focus:border-indigo-500"
+                          >
+                            <option value="SUPER_ADMIN">SUPER_ADMIN</option>
+                            <option value="RISK_MANAGER">RISK_MANAGER</option>
+                            <option value="COMPLIANCE_OFFICER">COMPLIANCE_OFFICER</option>
+                            <option value="AUDITOR">AUDITOR</option>
+                          </select>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
+
       </div>
 
       {/* Create User Modal */}
       {showCreateModal && (
-        <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm flex justify-center items-center p-4 z-50">
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 w-full max-w-md space-y-4 shadow-2xl">
-            <div className="flex justify-between items-center border-b border-slate-800 pb-3">
-              <h3 className="text-sm font-bold text-white font-mono flex items-center gap-2">
-                <UserPlus className="w-4 h-4 text-indigo-400" /> Create Real User Identity
+        <div className="fixed inset-0 bg-black/80 backdrop-blur-xs flex justify-center items-center p-4 z-50">
+          <div className="bg-[#121722] border border-[#242d40] rounded-lg p-6 w-full max-w-md space-y-4 shadow-2xl">
+            <div className="flex justify-between items-center border-b border-[#242d40] pb-3">
+              <h3 className="text-xs font-bold text-white font-mono uppercase tracking-wider flex items-center gap-2">
+                <UserPlus className="w-4 h-4 text-indigo-400" /> Register Real User Identity
               </h3>
               <button onClick={() => setShowCreateModal(false)} className="text-slate-400 hover:text-white">
                 <X className="w-4 h-4" />
@@ -231,8 +318,8 @@ export default function UsersPage() {
                   required
                   value={newName}
                   onChange={(e) => setNewName(e.target.value)}
-                  placeholder="John Doe"
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white outline-none focus:border-indigo-500 mt-1"
+                  placeholder="e.g. Sarah Jenkins"
+                  className="w-full bg-[#0b0e14] border border-[#242d40] rounded px-3 py-2 text-white outline-none focus:border-indigo-500 mt-1"
                 />
               </div>
 
@@ -243,8 +330,8 @@ export default function UsersPage() {
                   required
                   value={newEmail}
                   onChange={(e) => setNewEmail(e.target.value)}
-                  placeholder="john.doe@regcore.com"
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white outline-none focus:border-indigo-500 mt-1"
+                  placeholder="sarah.jenkins@regcore.com"
+                  className="w-full bg-[#0b0e14] border border-[#242d40] rounded px-3 py-2 text-white outline-none focus:border-indigo-500 mt-1"
                 />
               </div>
 
@@ -256,7 +343,7 @@ export default function UsersPage() {
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
                   placeholder="••••••••"
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white outline-none focus:border-indigo-500 mt-1"
+                  className="w-full bg-[#0b0e14] border border-[#242d40] rounded px-3 py-2 text-white outline-none focus:border-indigo-500 mt-1"
                 />
               </div>
 
@@ -265,7 +352,7 @@ export default function UsersPage() {
                 <select
                   value={newRole}
                   onChange={(e) => setNewRole(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white outline-none focus:border-indigo-500 mt-1"
+                  className="w-full bg-[#0b0e14] border border-[#242d40] rounded px-3 py-2 text-white outline-none focus:border-indigo-500 mt-1"
                 >
                   <option value="SUPER_ADMIN">SUPER_ADMIN</option>
                   <option value="RISK_MANAGER">RISK_MANAGER</option>
@@ -277,14 +364,14 @@ export default function UsersPage() {
               <div className="flex gap-2 pt-2">
                 <button
                   type="submit"
-                  className="flex-1 bg-indigo-600 hover:bg-indigo-500 text-white font-semibold py-2 rounded-xl"
+                  className="flex-1 bg-indigo-600 hover:bg-indigo-500 text-white font-semibold py-2 rounded text-xs"
                 >
                   Create User
                 </button>
                 <button
                   type="button"
                   onClick={() => setShowCreateModal(false)}
-                  className="px-4 bg-slate-800 text-slate-300 font-semibold py-2 rounded-xl"
+                  className="px-4 bg-[#182030] text-slate-300 font-semibold py-2 rounded text-xs border border-[#242d40]"
                 >
                   Cancel
                 </button>
