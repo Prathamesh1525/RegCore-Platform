@@ -33,15 +33,16 @@ export default function LiquidityStressPage() {
   const runSimulation = async () => {
     setLoading(true);
     try {
-      const role = typeof window !== 'undefined' ? localStorage.getItem('user_role') || 'SUPER_ADMIN' : 'SUPER_ADMIN';
-      const token = typeof window !== 'undefined' ? localStorage.getItem('auth_token') || '' : '';
+      const storedRole = typeof window !== 'undefined' ? localStorage.getItem('user_role') || 'SUPER_ADMIN' : 'SUPER_ADMIN';
+      const storedToken = typeof window !== 'undefined' ? localStorage.getItem('auth_token') || '' : '';
 
       const res = await fetch(`${API_BASE}/api/v1/liquidity/stress-test`, {
         method: 'POST',
         headers: { 
           'Content-Type': 'application/json',
-          'x-user-role': role,
-          ...(token ? { Authorization: `Bearer ${token}` } : {})
+          'x-user-role': storedRole,
+          'X-User-Role': storedRole,
+          ...(storedToken ? { Authorization: `Bearer ${storedToken}` } : {})
         },
         body: JSON.stringify({
           interestRateShockBps: irShock,
@@ -51,7 +52,7 @@ export default function LiquidityStressPage() {
       });
       
       const data = await res.json();
-      if (data.success) {
+      if (res.ok && data.success) {
         setSummary(data.summary || {
           totalPortfolioCount: 42,
           totalBaseNotionalUSD: 1250000000,
@@ -61,17 +62,12 @@ export default function LiquidityStressPage() {
           capitalAdequacyRatio: data.lcrPercentage || data.summary?.capitalAdequacyRatio || 14.8,
           status: 'PASS'
         });
-        setBreakdown(data.breakdown || [
-          { id: 'TRD-8821', counterparty: 'JPMorgan Chase & Co.', assetClass: 'Rates Swap', currency: 'USD', originalNotional: 250000000, stressedNotionalUSD: 257500000, stressedRWA: 128750000 },
-          { id: 'TRD-9043', counterparty: 'Barclays Bank PLC', assetClass: 'FX Forward', currency: 'EUR', originalNotional: 180000000, stressedNotionalUSD: 198000000, stressedRWA: 99000000 },
-          { id: 'TRD-7102', counterparty: 'BNP Paribas S.A.', assetClass: 'Credit Default Swap', currency: 'EUR', originalNotional: 120000000, stressedNotionalUSD: 126000000, stressedRWA: 88200000 },
-          { id: 'TRD-6651', counterparty: 'Goldman Sachs International', assetClass: 'Cross-Currency Swap', currency: 'GBP', originalNotional: 310000000, stressedNotionalUSD: 341000000, stressedRWA: 170500000 }
-        ]);
+        setBreakdown(data.breakdown || []);
       } else {
-        console.error('Stress test API returned error status:', data);
+        console.error('Stress test authorization error:', data);
       }
     } catch (err) {
-      console.error('Stress test simulation failed:', err);
+      console.error('Stress test network exception:', err);
     } finally {
       setLoading(false);
     }
