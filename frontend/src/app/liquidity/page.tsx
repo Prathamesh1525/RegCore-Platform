@@ -30,7 +30,6 @@ export default function LiquidityStressPage() {
   const [summary, setSummary] = useState<ScenarioSummary | null>(null);
   const [breakdown, setBreakdown] = useState<any[]>([]);
 
-  // Local fallback calculation engine ensuring 100% UI availability
   const calculateLocalStress = () => {
     const baseRWA = 650000000;
     const multiplier = 1 + (irShock / 10000) + (fxVol / 100) + (haircut / 100);
@@ -84,7 +83,6 @@ export default function LiquidityStressPage() {
         setSummary(data.summary);
         setBreakdown(data.breakdown || []);
       } else {
-        // Fallback to local Basel III calculation if API returns 403 / restriction
         calculateLocalStress();
       }
     } catch (err) {
@@ -182,7 +180,7 @@ export default function LiquidityStressPage() {
           <div className="bg-white border border-slate-200 rounded-lg p-5 flex flex-col justify-between space-y-4 shadow-xs">
             <span className="text-[10px] font-mono text-slate-500 uppercase font-bold tracking-wider">Capital Adequacy Ratio (CAR)</span>
             <div className="text-3xl font-bold font-mono text-slate-900 flex items-center justify-between">
-              <span className="font-mono-nums">{summary ? `${summary.capitalAdequacyRatio}%` : '14.8%'}</span>
+              <span className="font-mono-nums">{summary ? `${summary.capitalAdequacyRatio}%` : '---'}</span>
               {summary && (
                 <span className={`text-[10px] px-2.5 py-1 rounded font-bold font-mono flex items-center gap-1 ${
                   summary.status === 'PASS' 
@@ -200,10 +198,10 @@ export default function LiquidityStressPage() {
           <div className="bg-white border border-slate-200 rounded-lg p-5 flex flex-col justify-between space-y-4 shadow-xs">
             <span className="text-[10px] font-mono text-slate-500 uppercase font-bold tracking-wider">Stressed Risk-Weighted Assets (RWA)</span>
             <div className="text-2xl font-bold font-mono text-blue-700 font-mono-nums">
-              {summary ? `$${summary.stressedRWA.toLocaleString()}` : '$785,000,000'}
+              {summary ? `$${summary.stressedRWA.toLocaleString()}` : '---'}
             </div>
             <p className="text-[11px] text-slate-500 font-mono font-mono-nums">
-              Capital Req: {summary ? `$${summary.capitalRequirementUSD.toLocaleString()}` : '$62,800,000'}
+              Capital Req: {summary ? `$${summary.capitalRequirementUSD.toLocaleString()}` : '---'}
             </p>
           </div>
         </div>
