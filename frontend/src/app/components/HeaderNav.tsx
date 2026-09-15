@@ -27,7 +27,7 @@ export default function HeaderNav() {
   const pathname = usePathname();
   const router = useRouter();
 
-  // Read assigned session role on navigation (read-only state)
+  // Load user role state from local storage on route changes
   useEffect(() => {
     const role = localStorage.getItem('user_role') || 'COMPLIANCE_OFFICER';
     setUserRole(role);
@@ -36,12 +36,14 @@ export default function HeaderNav() {
   const handleLogout = () => {
     localStorage.removeItem('auth_token');
     localStorage.removeItem('user_role');
+    localStorage.removeItem('user_email');
     setUserRole('COMPLIANCE_OFFICER');
     router.push('/login');
   };
 
   const isSuperAdmin = userRole === 'SUPER_ADMIN' || userRole === 'System_Admin';
 
+  // Base navigation links visible to all authenticated roles
   const navLinks = [
     { href: '/', label: 'Data Lineage', icon: Database },
     { href: '/rules', label: 'Rules Engine', icon: Sliders },
@@ -49,9 +51,14 @@ export default function HeaderNav() {
     { href: '/liquidity', label: 'Liquidity Stress', icon: Activity },
     { href: '/drilldown', label: 'COREP Drill', icon: Search },
     { href: '/reports', label: 'XBRL Export', icon: FileText },
-    { href: '/diagnostics', label: 'UI Diagnostics', icon: CheckSquare },
-    { href: '/crud-monitor', label: 'CRUD Monitor', icon: Server },
-    ...(isSuperAdmin ? [{ href: '/users', label: 'Users & RBAC', icon: Users }] : []),
+    // Restrict Admin & System Diagnostics Tools strictly to SUPER_ADMIN
+    ...(isSuperAdmin
+      ? [
+          { href: '/diagnostics', label: 'UI Diagnostics', icon: CheckSquare },
+          { href: '/crud-monitor', label: 'CRUD Monitor', icon: Server },
+          { href: '/users', label: 'Users & RBAC', icon: Users },
+        ]
+      : []),
   ];
 
   if (pathname === '/login') return null;

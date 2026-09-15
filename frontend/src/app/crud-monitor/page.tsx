@@ -27,6 +27,28 @@ export default function CrudMonitorPage() {
     }
   };
 
+  const [userRole, setUserRole] = useState<string>('SUPER_ADMIN');
+
+useEffect(() => {
+  const role = localStorage.getItem('user_role') || 'COMPLIANCE_OFFICER';
+  setUserRole(role);
+}, []);
+
+const isSuperAdmin = userRole === 'SUPER_ADMIN' || userRole === 'System_Admin';
+
+if (!isSuperAdmin) {
+  return (
+    <div className="p-8 max-w-4xl mx-auto my-12 text-center space-y-4">
+      <div className="bg-rose-950/40 border border-rose-800 p-8 rounded-2xl text-rose-300 font-mono text-sm space-y-3 shadow-2xl">
+        <h2 className="text-xl font-bold text-white uppercase tracking-wider">🚫 403 Forbidden: Access Restricted</h2>
+        <p className="text-xs text-rose-300 max-w-md mx-auto">
+          The <strong>CRUD Monitor Panel</strong> is restricted to <strong>SUPER_ADMIN</strong> identities only.
+        </p>
+      </div>
+    </div>
+  );
+}
+
   useEffect(() => {
     fetchAuditLogs();
   }, []);
