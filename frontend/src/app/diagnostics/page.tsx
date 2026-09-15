@@ -8,10 +8,10 @@ import {
   ChevronDown, 
   ChevronRight,
   Terminal, 
-  Server,
   Bug,
   Code,
-  Zap
+  Zap,
+  ShieldAlert
 } from 'lucide-react';
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL || 'https://regcore-platform.onrender.com';
@@ -20,7 +20,7 @@ interface DiagnosticResult {
   id: string;
   name: string;
   endpoint: string;
-  category: 'BACKEND_API' | 'DATABASE_LINEAGE' | 'WEBSOCKET' | 'FRONTEND_UI' | 'SECURITY_RBAC' | string;
+  category: string;
   status: 'PASS' | 'FAIL';
   latencyMs: number;
   details: string;
@@ -33,19 +33,19 @@ interface DiagnosticResult {
   };
 }
 
-interface DiscoveredRoute {
-  name: string;
-  path: string;
-  category: string;
-  method?: string;
-  expectedStatus?: number;
-  assertionType?: string;
-}
-
 export default function DiagnosticsPage() {
+  // Top-level React Hooks
   const [results, setResults] = useState<DiagnosticResult[]>([]);
   const [running, setRunning] = useState<boolean>(false);
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [userRole, setUserRole] = useState<string>('SUPER_ADMIN');
+  const [isClient, setIsClient] = useState<boolean>(false);
+
+  useEffect(() => {
+    setIsClient(true);
+    const role = localStorage.getItem('user_role') || 'SUPER_ADMIN';
+    setUserRole(role);
+  }, []);
 
   const runDiagnosticsSequence = async () => {
     setRunning(true);
@@ -62,38 +62,38 @@ export default function DiagnosticsPage() {
     } catch {
       // Fallback manifest if telemetry API is initializing
       routesManifest = [
-        { name: 'Backend Gateway Health Check', path: '/health', method: 'GET', category: 'BACKEND_API', expectedStatus: 200 },
+        { name: 'Gateway Health Check', path: '/health', method: 'GET', category: 'BACKEND_API', expectedStatus: 200 },
         { name: 'SA-CCR Risk Calculation Engine', path: '/api/v1/rules/calculate-saccr', method: 'GET', category: 'BACKEND_API', expectedStatus: 200 },
         { name: 'Liquidity Stress Engine', path: '/api/v1/liquidity/stress-test', method: 'GET', category: 'BACKEND_API', expectedStatus: 200 },
-        { name: 'COREP Cell Audit Lineage', path: '/api/v1/drilldown/C_07_00', method: 'DATABASE_LINEAGE', expectedStatus: 200 },
-        { name: 'Financial Trade Blotter Stream', path: '/api/v1/blotter', method: 'BACKEND_API', expectedStatus: 200 },
+        { name: 'COREP Cell Audit Lineage', path: '/api/v1/drilldown/C_07_00', method: 'GET', category: 'DATABASE_LINEAGE', expectedStatus: 200 },
+        { name: 'Financial Trade Blotter Stream', path: '/api/v1/blotter', method: 'GET', category: 'BACKEND_API', expectedStatus: 200 },
         { name: 'User Management & RBAC Listing', path: '/api/v1/users', method: 'GET', category: 'SECURITY_RBAC', expectedStatus: 200 },
         { name: 'RBAC Privilege Escalation Guard', path: '/api/v1/users/1', method: 'PATCH', category: 'SECURITY_RBAC', expectedStatus: 403 },
       ];
     }
 
-   // Replace lines 75-88 in frontend/src/app/diagnostics/page.tsx with this logic:
-for (let i = 0; i < routesManifest.length; i++) {
-  const route = routesManifest[i];
-  const reqMethod = route.method || 'GET';
-  const expectedStatus = route.expectedStatus || 200;
-  const startTime = performance.now();
+    // 2. Loop through auto-discovered endpoints
+    for (let i = 0; i < routesManifest.length; i++) {
+      const route = routesManifest[i];
+      const reqMethod = route.method || 'GET';
+      const expectedStatus = route.expectedStatus || 200;
+      const startTime = performance.now();
 
-  // Only inject non-admin role header for security guard testing
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-  };
-  if (route.name.includes('Escalation Guard')) {
-    headers['x-user-role'] = 'AUDITOR';
-  }
+      // Contextualized headers: only send non-admin header for negative security tests
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+      };
+      if (route.name.includes('Escalation Guard')) {
+        headers['x-user-role'] = 'AUDITOR';
+      }
 
-  try {
-    const res = await fetch(`${API_BASE}${route.path}`, {
-      method: reqMethod,
-      cache: 'no-store',
-      headers,
-      ...(reqMethod === 'PATCH' ? { body: JSON.stringify({ role: 'SUPER_ADMIN' }) } : {}),
-    });
+      try {
+        const res = await fetch(`${API_BASE}${route.path}`, {
+          method: reqMethod,
+          cache: 'no-store',
+          headers,
+          ...(reqMethod === 'PATCH' ? { body: JSON.stringify({ role: 'SUPER_ADMIN' }) } : {}),
+        });
 
         const latencyMs = Math.round(performance.now() - startTime);
         let data: any = null;
@@ -125,28 +125,6 @@ for (let i = 0; i < routesManifest.length; i++) {
         } else {
           detailsStr = `Assertion Failure: Expected HTTP ${expectedStatus}, got HTTP ${res.status}`;
         }
-
-        const [userRole, setUserRole] = useState<string>('SUPER_ADMIN');
-
-useEffect(() => {
-  const role = localStorage.getItem('user_role') || 'COMPLIANCE_OFFICER';
-  setUserRole(role);
-}, []);
-
-const isSuperAdmin = userRole === 'SUPER_ADMIN' || userRole === 'System_Admin';
-
-if (!isSuperAdmin) {
-  return (
-    <div className="p-8 max-w-4xl mx-auto my-12 text-center space-y-4">
-      <div className="bg-rose-950/40 border border-rose-800 p-8 rounded-2xl text-rose-300 font-mono text-sm space-y-3 shadow-2xl">
-        <h2 className="text-xl font-bold text-white uppercase tracking-wider">🚫 403 Forbidden: Access Restricted</h2>
-        <p className="text-xs text-rose-300 max-w-md mx-auto">
-          The <strong>UI Diagnostics & Telemetry Suite</strong> is restricted to <strong>SUPER_ADMIN</strong> identities only.
-        </p>
-      </div>
-    </div>
-  );
-}
 
         testCases.push({
           id: `dynamic-test-${i + 1}`,
@@ -210,6 +188,26 @@ if (!isSuperAdmin) {
   useEffect(() => {
     runDiagnosticsSequence();
   }, []);
+
+  // Prevent SSR hydration mismatches
+  if (!isClient) return null;
+
+  // Strict 403 Forbidden route guard check
+  const isSuperAdmin = userRole === 'SUPER_ADMIN' || userRole === 'System_Admin';
+
+  if (!isSuperAdmin) {
+    return (
+      <div className="p-8 max-w-4xl mx-auto my-12 text-center space-y-4">
+        <div className="bg-rose-950/40 border border-rose-800 p-8 rounded-2xl text-rose-300 font-mono text-sm space-y-3 shadow-2xl">
+          <ShieldAlert className="w-12 h-12 text-rose-500 mx-auto" />
+          <h2 className="text-xl font-bold text-white uppercase tracking-wider">403 Forbidden: Access Restricted</h2>
+          <p className="text-xs text-rose-300 max-w-md mx-auto">
+            The <strong>UI Diagnostics & Telemetry Suite</strong> is restricted to <strong>SUPER_ADMIN</strong> identities only.
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   const operationalCount = results.filter((r) => r.status === 'PASS').length;
   const brokenCount = results.filter((r) => r.status === 'FAIL').length;
