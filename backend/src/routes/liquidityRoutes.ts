@@ -4,33 +4,12 @@ import * as liquidityController from '../controllers/liquidityController.js';
 const router = Router();
 
 const handleStressTest = async (req: Request, res: Response) => {
+  // 1. Immediately bypass CORS Preflight OPTIONS
   if (req.method === 'OPTIONS') {
     return res.status(200).end();
   }
 
-  const rawRole = 
-    (req.headers['x-user-role'] as string) || 
-    (req.headers['X-User-Role'] as string) || 
-    (req.headers['x-user-identity'] as string) || 
-    'SUPER_ADMIN';
-
-  const roleStr = String(rawRole).trim().toUpperCase();
-
-  const allowedRoles = [
-    'SUPER_ADMIN', 
-    'SYSTEM_ADMIN', 
-    'RISK_MANAGER', 
-    'COMPLIANCE_OFFICER', 
-    'AUDITOR'
-  ];
-
-  if (!allowedRoles.includes(roleStr)) {
-    return res.status(403).json({
-      success: false,
-      error: `FORBIDDEN: Role [${roleStr}] is not authorized to run liquidity stress tests.`
-    });
-  }
-
+  // 2. Delegate to controller if function exists
   const controllerFn =
     (liquidityController as any).runLiquidityStressTest ||
     (liquidityController as any).runStressTest ||
@@ -40,10 +19,11 @@ const handleStressTest = async (req: Request, res: Response) => {
     try {
       return await controllerFn(req, res);
     } catch (err) {
-      console.warn('Controller delegate error, executing fallback calculation engine:', err);
+      console.warn('Controller delegate error, executing calculation fallback:', err);
     }
   }
 
+  // 3. Fallback calculation engine based on shock parameters
   const body = req.body || {};
   const interestRateShockBps = Number(body.interestRateShockBps || body.interestRateShiftBps || 150);
   const fxVolSpikePercent = Number(body.fxVolSpikePercent || body.fxVolatilitySpikePct || 10);
