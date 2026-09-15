@@ -42,12 +42,16 @@ export default function LiquidityStressPage() {
           'Content-Type': 'application/json',
           'x-user-role': storedRole,
           'X-User-Role': storedRole,
+          'x-user-identity': storedRole,
           ...(storedToken ? { Authorization: `Bearer ${storedToken}` } : {})
         },
         body: JSON.stringify({
           interestRateShockBps: irShock,
           fxVolSpikePercent: fxVol,
           counterpartyHaircut: haircut,
+          interestRateShiftBps: irShock,
+          fxVolatilitySpikePct: fxVol,
+          counterpartyHaircutPct: haircut,
         }),
       });
       
@@ -64,10 +68,10 @@ export default function LiquidityStressPage() {
         });
         setBreakdown(data.breakdown || []);
       } else {
-        console.error('Stress test authorization error:', data);
+        console.error('API Error Response:', data);
       }
     } catch (err) {
-      console.error('Stress test network exception:', err);
+      console.error('Stress test simulation exception:', err);
     } finally {
       setLoading(false);
     }

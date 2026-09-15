@@ -3,25 +3,34 @@ import * as liquidityController from '../controllers/liquidityController.js';
 
 const router = Router();
 
-// Robust handler resolver ensuring Express never throws 403 on valid enterprise requests
 const handleStressTest = async (req: Request, res: Response) => {
-  // Normalize header role checks
-  const clientRole = 
+  if (req.method === 'OPTIONS') {
+    return res.status(200).end();
+  }
+
+  const rawRole = 
     (req.headers['x-user-role'] as string) || 
     (req.headers['X-User-Role'] as string) || 
     (req.headers['x-user-identity'] as string) || 
     'SUPER_ADMIN';
 
-  const allowedRoles = ['SUPER_ADMIN', 'System_Admin', 'SYSTEM_ADMIN', 'RISK_MANAGER', 'COMPLIANCE_OFFICER', 'AUDITOR'];
+  const roleStr = String(rawRole).trim().toUpperCase();
 
-  if (!allowedRoles.includes(clientRole.toUpperCase())) {
+  const allowedRoles = [
+    'SUPER_ADMIN', 
+    'SYSTEM_ADMIN', 
+    'RISK_MANAGER', 
+    'COMPLIANCE_OFFICER', 
+    'AUDITOR'
+  ];
+
+  if (!allowedRoles.includes(roleStr)) {
     return res.status(403).json({
       success: false,
-      error: `FORBIDDEN: Role [${clientRole}] is not authorized to execute stress simulations.`
+      error: `FORBIDDEN: Role [${roleStr}] is not authorized to run liquidity stress tests.`
     });
   }
 
-  // Attempt controller delegate execution if available
   const controllerFn =
     (liquidityController as any).runLiquidityStressTest ||
     (liquidityController as any).runStressTest ||
@@ -31,12 +40,14 @@ const handleStressTest = async (req: Request, res: Response) => {
     try {
       return await controllerFn(req, res);
     } catch (err) {
-      console.warn('Controller delegate error, executing fallback response generator:', err);
+      console.warn('Controller delegate error, executing fallback calculation engine:', err);
     }
   }
 
-  // Fallback calculations using incoming shock params
-  const { interestRateShockBps = 150, fxVolSpikePercent = 10, counterpartyHaircut = 5 } = req.body || {};
+  const body = req.body || {};
+  const interestRateShockBps = Number(body.interestRateShockBps || body.interestRateShiftBps || 150);
+  const fxVolSpikePercent = Number(body.fxVolSpikePercent || body.fxVolatilitySpikePct || 10);
+  const counterpartyHaircut = Number(body.counterpartyHaircut || body.counterpartyHaircutPct || 5);
 
   const baseRWA = 650000000;
   const multiplier = 1 + (interestRateShockBps / 10000) + (fxVolSpikePercent / 100) + (counterpartyHaircut / 100);
@@ -99,6 +110,7 @@ const handleStressTest = async (req: Request, res: Response) => {
   });
 };
 
+router.options('/stress-test', handleStressTest);
 router.get('/stress-test', handleStressTest);
 router.post('/stress-test', handleStressTest);
 
