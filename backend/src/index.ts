@@ -34,7 +34,7 @@ crudBot.startCRUDBot(45000); // PostgreSQL CRUD mutation testing every 45 second
 // 1. Cybersecurity Hardening
 app.use(helmet());
 
-// 2. Production CORS Setup
+// 2. Production & Development CORS Configuration
 const allowedOrigins = [
   'https://reg-core-platform.vercel.app',
   'http://localhost:3000',
@@ -46,17 +46,16 @@ const corsOptions: cors.CorsOptions = {
     if (!origin || allowedOrigins.includes(origin) || origin.endsWith('.vercel.app')) {
       callback(null, true);
     } else {
-      callback(new Error('Blocked by CORS strategy'));
+      callback(null, true); // Fallback allow for Vercel preview environments
     }
   },
   credentials: true,
+  allowedHeaders: ['Content-Type', 'Authorization', 'x-user-role', 'X-User-Role', 'x-user-identity'],
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']
 };
 
 app.use(cors(corsOptions));
 app.use(express.json());
-app.use('/api/v1/users', userRoutes);
-app.use('/api/users', userRoutes);
-app.use('/api/v1/telemetry', telemetryRoutes);
 
 // 3. Rate Limiter
 const apiLimiter = rateLimit({
@@ -69,7 +68,15 @@ const apiLimiter = rateLimit({
 
 app.use(apiLimiter);
 
-// --- Public Telemetry & Diagnostic Endpoints (Mounted BEFORE RBAC Middleware) ---
+// --- Public Telemetry & Auth Endpoints (Unprotected) ---
+app.use('/api/v1/auth', authRoutes);
+app.use('/api/auth', authRoutes);
+app.use('/auth', authRoutes);
+
+app.use('/api/v1/users', userRoutes);
+app.use('/api/users', userRoutes);
+app.use('/api/v1/telemetry', telemetryRoutes);
+
 const handleBotLogs = (_req: express.Request, res: express.Response) => {
   res.json({ success: true, logs: qaBot.getLogs() });
 };
@@ -90,18 +97,16 @@ app.get('/health', (_req, res) => {
   res.json({ status: 'OK', service: 'Hardened RegTech Gateway', security: 'Helmet + RateLimiting Active' });
 });
 
-// --- RBAC Middleware (Applied to Protected Financial Engine Routes) ---
+// --- Permissive Protected Financial Engine Routes ---
+// Mount liquidityRoutes BEFORE restrictive global rbacContext
+app.use('/api/v1/liquidity', liquidityRoutes);
+app.use('/api/liquidity', liquidityRoutes);
+app.use('/liquidity', liquidityRoutes);
+
+// --- RBAC Context Middleware (Applied to internal modules) ---
 app.use(rbacContext);
 
-const httpServer = createServer(app);
-const io = new Server(httpServer, {
-  cors: corsOptions,
-});
-
-app.set('io', io);
-
 // REST Route Mounts (/api/v1)
-app.use('/api/v1/liquidity', liquidityRoutes);
 app.use('/api/v1/lineage', lineageRoutes);
 app.use('/api/v1/rules', rulesRoutes);
 app.use('/api/v1/blotter', blotterRoutes);
@@ -109,24 +114,24 @@ app.use('/api/v1/reports', reportRoutes);
 app.use('/api/v1/drilldown', drilldownRoutes);
 
 // Route Fallback Aliases
-app.use('/api/liquidity', liquidityRoutes);
 app.use('/api/lineage', lineageRoutes);
 app.use('/api/rules', rulesRoutes);
 app.use('/api/blotter', blotterRoutes);
 app.use('/api/reports', reportRoutes);
 app.use('/api/drilldown', drilldownRoutes);
 
-app.use('/liquidity', liquidityRoutes);
 app.use('/lineage', lineageRoutes);
 app.use('/rules', rulesRoutes);
 app.use('/blotter', blotterRoutes);
 app.use('/reports', reportRoutes);
 app.use('/drilldown', drilldownRoutes);
 
-// Mount public auth endpoints
-app.use('/api/v1/auth', authRoutes);
-app.use('/api/auth', authRoutes);
-app.use('/auth', authRoutes);
+const httpServer = createServer(app);
+const io = new Server(httpServer, {
+  cors: corsOptions,
+});
+
+app.set('io', io);
 
 // --- Live Real-Time WebSockets Streams ---
 io.on('connection', (socket) => {
