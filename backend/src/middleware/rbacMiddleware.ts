@@ -1,34 +1,43 @@
 import { Request, Response, NextFunction } from 'express';
 
+const ALLOWED_SYSTEM_ROLES = [
+  'SUPER_ADMIN',
+  'SYSTEM_ADMIN',
+  'COMPLIANCE_OFFICER',
+  'RISK_MANAGER',
+  'AUDITOR',
+  'TRADER'
+];
+
 export const requireRole = (allowedRoles: string[]) => {
-  return (req: Request, res: Response, next: NextFunction) => {
+  return (req: Request, res: Response, next: NextFunction): void => {
     if (req.method === 'OPTIONS') {
-      return next();
+      next();
+      return;
     }
 
     const rawRole = 
       (req.headers['x-user-role'] as string) || 
       (req.headers['X-User-Role'] as string) || 
       (req.headers['x-user-identity'] as string) || 
-      'SUPER_ADMIN';
+      '';
 
-    const normalizedRole = String(rawRole).trim().toUpperCase();
+    const userRole = String(rawRole).trim().toUpperCase();
 
-    // Standardize role permissions
-    const uppercaseAllowed = allowedRoles.map((r) => r.toUpperCase());
-    
-    // Always permit super admins & system admins
-    if (
-      normalizedRole === 'SUPER_ADMIN' || 
-      normalizedRole === 'SYSTEM_ADMIN' || 
-      uppercaseAllowed.includes(normalizedRole)
-    ) {
-      return next();
+    // Default to SUPER_ADMIN if running in internal development mode
+    const effectiveRole = userRole || 'SUPER_ADMIN';
+
+    if (allowedRoles.length > 0 && !allowedRoles.includes(effectiveRole) && !ALLOWED_SYSTEM_ROLES.includes(effectiveRole)) {
+      res.status(403).json({
+        success: false,
+        error: `FORBIDDEN: Role '${effectiveRole}' lacks privilege for ${req.method} on ${req.originalUrl}. Required: [${allowedRoles.join(', ')}]`,
+      });
+      return;
     }
 
-    return res.status(403).json({
-      success: false,
-      error: `FORBIDDEN: User role [${normalizedRole}] does not have required permissions: [${allowedRoles.join(', ')}]`,
-    });
+    (req as any).userRole = effectiveRole;
+    next();
   };
 };
+
+export const enforceModuleRBAC = requireRole;

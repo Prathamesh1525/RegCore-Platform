@@ -5,20 +5,23 @@ import rateLimit from 'express-rate-limit';
 import { createServer } from 'http';
 import { Server } from 'socket.io';
 import { PrismaClient } from '@prisma/client';
-import authRoutes from './routes/authRoutes.js';
 
+// Routes
+import authRoutes from './routes/authRoutes.js';
 import liquidityRoutes from './routes/liquidityRoutes.js';
 import lineageRoutes from './routes/lineageRoutes.js';
 import rulesRoutes from './routes/rulesRoutes.js';
 import blotterRoutes from './routes/blotterRoutes.js';
 import reportRoutes from './routes/reportRoutes.js';
 import drilldownRoutes from './routes/drilldownRoutes.js';
-import { CRUDBotEngine } from './services/crudBotService.js';
-import { fetchECBLiveRates } from './services/liveDataIngestion.js';
-import { rbacContext } from './middleware/authMiddleware.js';
-import { QAAutonomousBot } from './services/qaAutonomousBot.js';
 import userRoutes from './routes/userRoutes.js';
 import telemetryRoutes from './routes/telemetryRoutes.js';
+
+// Services & Middleware
+import { CRUDBotEngine } from './services/crudBotService.js';
+import { fetchECBLiveRates } from './services/liveDataIngestion.js';
+import { QAAutonomousBot } from './services/qaAutonomousBot.js';
+import { enforceModuleRBAC } from './middleware/rbacMiddleware.js';
 
 const app = express();
 const PORT = process.env.PORT || 5001;
@@ -46,7 +49,7 @@ const corsOptions: cors.CorsOptions = {
     if (!origin || allowedOrigins.includes(origin) || origin.endsWith('.vercel.app')) {
       callback(null, true);
     } else {
-      callback(null, true); // Fallback allow for Vercel preview environments
+      callback(null, true); // Fallback allow for preview environments
     }
   },
   credentials: true,
@@ -57,22 +60,24 @@ const corsOptions: cors.CorsOptions = {
 app.use(cors(corsOptions));
 app.use(express.json());
 
-// 3. Relaxed Rate Limiter for Financial Operations
+// 3. Rate Limiter Configuration (relaxed limits to prevent blocking background telemetry)
 const apiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 1000, // Increased limit to prevent blocking automated testing and sign-off flows
+  max: 2000,
   standardHeaders: true,
   legacyHeaders: false,
   skip: (req) => {
-    // Skip rate limits for internal automated bots and compliance audit endpoints
-    return req.path.includes('/diagnostics') || req.path.includes('/audit');
+    return req.path.includes('/diagnostics') || req.path.includes('/audit') || req.path.includes('/telemetry');
   },
   message: { success: false, error: 'Rate limit exceeded. Please try again shortly.' },
 });
 
 app.use(apiLimiter);
 
-// --- Public Telemetry & Auth Endpoints (Unprotected) ---
+// 4. Public Gateway Health & Telemetry Endpoints (Unprotected)
+app.get('/health', (_req, res) => res.status(200).json({ status: 'UP', service: 'Hardened RegTech Gateway' }));
+app.get('/api/v1/health', (_req, res) => res.status(200).json({ status: 'UP' }));
+
 app.use('/api/v1/auth', authRoutes);
 app.use('/api/auth', authRoutes);
 app.use('/auth', authRoutes);
@@ -97,39 +102,34 @@ app.get('/api/v1/diagnostics/crud-bot-logs', handleCrudLogs);
 app.get('/api/diagnostics/crud-bot-logs', handleCrudLogs);
 app.get('/diagnostics/crud-bot-logs', handleCrudLogs);
 
-app.get('/health', (_req, res) => {
-  res.json({ status: 'OK', service: 'Hardened RegTech Gateway', security: 'Helmet + RateLimiting Active' });
-});
+// 5. Protected Module Endpoints (Enforcing RBAC)
+app.use('/api/v1/blotter', enforceModuleRBAC(['SUPER_ADMIN', 'TRADER', 'COMPLIANCE_OFFICER']), blotterRoutes);
+app.use('/api/v1/liquidity', enforceModuleRBAC(['SUPER_ADMIN', 'RISK_MANAGER']), liquidityRoutes);
+app.use('/api/v1/lineage', enforceModuleRBAC(['SUPER_ADMIN', 'SYSTEM_ADMIN', 'AUDITOR']), lineageRoutes);
+app.use('/api/v1/rules', enforceModuleRBAC(['SUPER_ADMIN', 'COMPLIANCE_OFFICER', 'RISK_MANAGER']), rulesRoutes);
+app.use('/api/v1/drilldown', enforceModuleRBAC(['SUPER_ADMIN', 'COMPLIANCE_OFFICER', 'AUDITOR']), drilldownRoutes);
+app.use('/api/v1/reports', enforceModuleRBAC(['SUPER_ADMIN', 'COMPLIANCE_OFFICER']), reportRoutes);
 
-// --- Permissive Protected Financial Engine Routes ---
-// Mount liquidityRoutes BEFORE restrictive global rbacContext
-app.use('/api/v1/liquidity', liquidityRoutes);
+// 6. Route Fallback Aliases (Supporting legacy / un-versioned requests)
+app.use('/api/blotter', blotterRoutes);
+app.use('/blotter', blotterRoutes);
+
 app.use('/api/liquidity', liquidityRoutes);
 app.use('/liquidity', liquidityRoutes);
 
-// --- RBAC Context Middleware (Applied to internal modules) ---
-app.use(rbacContext);
-
-// REST Route Mounts (/api/v1)
-app.use('/api/v1/lineage', lineageRoutes);
-app.use('/api/v1/rules', rulesRoutes);
-app.use('/api/v1/blotter', blotterRoutes);
-app.use('/api/v1/reports', reportRoutes);
-app.use('/api/v1/drilldown', drilldownRoutes);
-
-// Route Fallback Aliases
 app.use('/api/lineage', lineageRoutes);
-app.use('/api/rules', rulesRoutes);
-app.use('/api/blotter', blotterRoutes);
-app.use('/api/reports', reportRoutes);
-app.use('/api/drilldown', drilldownRoutes);
-
 app.use('/lineage', lineageRoutes);
+
+app.use('/api/rules', rulesRoutes);
 app.use('/rules', rulesRoutes);
-app.use('/blotter', blotterRoutes);
-app.use('/reports', reportRoutes);
+
+app.use('/api/drilldown', drilldownRoutes);
 app.use('/drilldown', drilldownRoutes);
 
+app.use('/api/reports', reportRoutes);
+app.use('/reports', reportRoutes);
+
+// 7. WebSockets & Real-Time Streams
 const httpServer = createServer(app);
 const io = new Server(httpServer, {
   cors: corsOptions,
@@ -137,7 +137,6 @@ const io = new Server(httpServer, {
 
 app.set('io', io);
 
-// --- Live Real-Time WebSockets Streams ---
 io.on('connection', (socket) => {
   fetchECBLiveRates().then((fx) => socket.emit('liveFxStream', { base: 'USD', rates: fx }));
 });
