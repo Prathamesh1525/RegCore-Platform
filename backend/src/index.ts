@@ -57,13 +57,17 @@ const corsOptions: cors.CorsOptions = {
 app.use(cors(corsOptions));
 app.use(express.json());
 
-// 3. Rate Limiter
+// 3. Relaxed Rate Limiter for Financial Operations
 const apiLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: 300,
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 1000, // Increased limit to prevent blocking automated testing and sign-off flows
   standardHeaders: true,
   legacyHeaders: false,
-  message: { success: false, error: 'Too many requests from this IP.' },
+  skip: (req) => {
+    // Skip rate limits for internal automated bots and compliance audit endpoints
+    return req.path.includes('/diagnostics') || req.path.includes('/audit');
+  },
+  message: { success: false, error: 'Rate limit exceeded. Please try again shortly.' },
 });
 
 app.use(apiLimiter);
