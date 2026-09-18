@@ -10,9 +10,8 @@ router.options('*', (_req, res) => res.status(200).end());
 router.get('/', getTrades);
 router.get('/audit-logs', getAuditLogs);
 
-// Protected mutation endpoints (Blocks unauthorized Postman runners)
-router.post('/', requireRole(['SUPER_ADMIN', 'TRADER']), createTrade);
-router.post('/audit', requireRole(['COMPLIANCE_OFFICER', 'SUPER_ADMIN', 'RISK_MANAGER']), auditTrade);
+// Protected mutation endpoints (Blocks unauthorized external runners)
+router.post('/', requireRole(['SUPER_ADMIN', 'SYSTEM_ADMIN', 'TRADER']), createTrade);
+router.post('/audit', requireRole(['SUPER_ADMIN', 'SYSTEM_ADMIN', 'COMPLIANCE_OFFICER', 'RISK_MANAGER']), auditTrade);
 
 export default router;
-
